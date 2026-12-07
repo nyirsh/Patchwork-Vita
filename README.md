@@ -9,8 +9,9 @@ As PSP doesn't have P2P multiplayer it's out of the scope of this project.
 
 ## Installation
 
-Download the latest version from the releases page, 
+Download the latest version from the releases page,
 copy `Patchwork.suprx` to the `ur0:tai` folder, then add it to `ur0:config.txt` for your LBP Vita title ID, e.g.
+
 ```
 *PCSF00021
 ur0:tai/Patchwork.suprx
@@ -37,9 +38,9 @@ The plugin hooks functions at fixed places in the game's code, so it only patche
 by its title ID), and leaves any other game alone. At every start it logs the game's title ID and NID.
 
 | Title ID  | Release                                  | Supported |
-|-----------|------------------------------------------|-----------|
+| --------- | ---------------------------------------- | --------- |
 | PCSF00021 | Europe                                   | yes       |
-| PCSA00017 | North America                            | not yet   |
+| PCSA00017 | North America                            | yes       |
 | PCSC00013 | Japan                                    | not yet   |
 | PCSD00006 | Asia                                     | not yet   |
 | PCSF00516 | Europe, Marvel Super Hero Edition        | not yet   |

@@ -156,7 +156,7 @@ void add_hooks(PatchworkConfig config) {
         return;
     }
 
-    sceClibSnprintf(line, sizeof(line), "Patching %s (%s)%s", build->name, build->title_id,
+    sceClibSnprintf(line, sizeof(line), "Patching %s (%s)%s", build->name, title ? title : build->title_id,
         build->module_nid == 0 ? ", matched by title ID: its NID isn't recorded yet" : "");
     log_line(line);
 

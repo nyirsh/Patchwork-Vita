@@ -18,9 +18,11 @@ static const char *const LBP_VITA_TITLES[] = {
 // fill in its module NID, which the plugin logs at every start.
 static const GameBuild GAME_BUILDS[] = {
     {
+        // Version 01.22's eboot.bin is the same in Europe (PCSF00021) and North America
+        // (PCSA00017), byte for byte: both are this build. Its module is named LBP2_Final.
         .title_id = "PCSF00021",
-        .name = "LittleBigPlanet PS Vita (Europe)",
-        .module_nid = 0, // not recorded yet: matched by title ID until it is
+        .name = "LittleBigPlanet PS Vita 01.22",
+        .module_nid = 0x0714af6b,
         .offsets = {
             .https_url = 0x163a7e,
             .http_url = 0x163994,
