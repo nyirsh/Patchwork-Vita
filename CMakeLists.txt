@@ -22,6 +22,7 @@ add_executable(Patchwork_vita
   src/clib.c
   src/sha256.c
   src/hooks.c
+  src/builds.c
   src/badtoml/toml.c
   src/badtoml/keymap.c
   src/badtoml/tokenizer.c
@@ -34,6 +35,7 @@ target_link_libraries(Patchwork_vita
   SceDebugForDriver_stub
   SceKernelUtilsForDriver_stub
   SceIofilemgr_stub
+  SceAppMgr_stub
 )
 
 set_target_properties(Patchwork_vita

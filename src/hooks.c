@@ -6,9 +6,11 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/rng.h>
+#include <psp2/appmgr.h>
 
 #include "clib.h"
 #include "sha256.h"
+#include "builds.h"
 
 static SceUID https_hook;
 static tai_hook_ref_t https_ref;
@@ -91,7 +93,73 @@ char *getResourceUrl(char *out, char *hash)
 
     return out;
 }
+// A line in both the TTY and Patchwork's log file
+static void log_line(const char *line)
+{
+    sceClibPrintf("%s\n", line);
+    filelog(line);
+}
+
+// One function of the game hooked at offset in its first segment (Thumb code). Nothing is hooked
+// when the build has no offset for it: the game then keeps its own function.
+static SceUID hook_function(tai_hook_ref_t *ref, SceUID modid, uint32_t offset, const void *function, const char *name)
+{
+    char line[96];
+    if (offset == 0)
+    {
+        sceClibSnprintf(line, sizeof(line), "Not hooking %s: no offset for this build", name);
+        log_line(line);
+        return 0;
+    }
+
+    SceUID uid = taiHookFunctionOffset(ref, modid, 0, offset, 1, function);
+    sceClibSnprintf(line, sizeof(line), "Hooked %s at 0x%06x: %08x", name, (unsigned int)offset, (unsigned int)uid);
+    log_line(line);
+    return uid;
+}
+
+static void release_hook(SceUID *uid, tai_hook_ref_t ref)
+{
+    if (*uid > 0)
+        taiHookRelease(*uid, ref);
+    *uid = 0;
+}
+
 void add_hooks(PatchworkConfig config) {
+    char line[128];
+
+    tai_module_info_t info;
+    info.size = sizeof(tai_module_info_t);
+    if (taiGetModuleInfo(TAI_MAIN_MODULE, &info) < 0)
+    {
+        log_line("Couldn't read the game's module info: not hooking anything");
+        return;
+    }
+
+    char title_id[16] = {0};
+    const char *title = NULL;
+    if (sceAppMgrAppParamGetString(0, 12, title_id, sizeof(title_id)) >= 0)
+        title = title_id;
+
+    // Logged at every start, so a new build's NID can be read off the log and added to builds.c
+    sceClibSnprintf(line, sizeof(line), "Game: %s, module %s, NID 0x%08x",
+        title ? title : "(unknown title ID)", info.name, (unsigned int)info.module_nid);
+    log_line(line);
+
+    const GameBuild *build = FindGameBuild(info.module_nid, title);
+    if (build == NULL)
+    {
+        if (IsLbpVitaTitle(title))
+            log_line("This LittleBigPlanet build isn't supported yet: not hooking anything");
+        else
+            log_line("Not a LittleBigPlanet PS Vita game: not hooking anything");
+        return;
+    }
+
+    sceClibSnprintf(line, sizeof(line), "Patching %s (%s)%s", build->name, build->title_id,
+        build->module_nid == 0 ? ", matched by title ID: its NID isn't recorded yet" : "");
+    log_line(line);
+
     strcpy(GAME_URL, config.serverUrl);
 
     // Check if join key is set, randomize if not
@@ -117,98 +185,35 @@ void add_hooks(PatchworkConfig config) {
         sceClibPrintf("Loaded user provided lobby password %s\n", config.joinKey);
     }
 
-    tai_module_info_t info;
-    info.size = sizeof(tai_module_info_t);
+    const HookOffsets *offsets = &build->offsets;
 
-    taiGetModuleInfo(TAI_MAIN_MODULE, &info);
-
-    // Patch the game's get_https_url function to return our own URL
-    https_hook = taiHookFunctionOffset(
-        &https_ref,
-        info.modid,
-        0,        // Segment index
-        0x163a7e, // 0x81163a7e
-        1,        // ARM/THUMB
-        getHttpsUrl);
-    sceClibPrintf("Hooked HTTPS: %08x\n", https_hook);
-
-    // Patch the game's get_http_url function to return our own URL
-    http_hook = taiHookFunctionOffset(
-        &http_ref,
-        info.modid,
-        0,        // Segment index
-        0x163994, // 0x81163994
-        1,        // ARM/THUMB
-        getHttpUrl);
-    sceClibPrintf("Hooked HTTP: %08x\n", http_hook);
-
-    // Patch the game's get_resource_url function to return our own formatted URLs
-    resource_hook = taiHookFunctionOffset(
-        &resource_ref,
-        info.modid,
-        0,        // Segment index
-        0x163914, // 0x81163914
-        1,        // ARM/THUMB
-        getResourceUrl);
-    sceClibPrintf("Hooked resource URL: %08x\n", resource_hook);
-
-    // Patch the game's get_resource_url function to return our own formatted URLs
-    user_agent_hook = taiHookFunctionOffset(
-        &user_agent_ref,
-        info.modid,
-        0,        // Segment index
-        0x0127dc, // The thing that sets up a request probably
-        1,
-        user_agent_swap);
-    sceClibPrintf("Hooked user-agent: %08x\n", user_agent_hook);
+    // The game's get_https_url and get_http_url return our own URL
+    https_hook = hook_function(&https_ref, info.modid, offsets->https_url, getHttpsUrl, "HTTPS URL");
+    http_hook = hook_function(&http_ref, info.modid, offsets->http_url, getHttpUrl, "HTTP URL");
+    // The game's get_resource_url formats our own resource URLs
+    resource_hook = hook_function(&resource_ref, info.modid, offsets->resource_url, getResourceUrl, "resource URL");
+    user_agent_hook = hook_function(&user_agent_ref, info.modid, offsets->user_agent, user_agent_swap, "user agent");
 
     if (config.useJoinKey)
     {
-        // Patch the game's xxtea encryption function to use our custom key
-        network_encrypt_hook = taiHookFunctionOffset(
-            &network_encrypt_ref,
-            info.modid,
-            0,        // Segment index
-            0x00ce44, // The thing that sets up a request probably
-            1,
-            network_encrypt);
-        sceClibPrintf("Hooked network encryption: %08x\n", network_encrypt_hook);
-    } else
-    {
-        sceClibPrintf("Not hooking network encryption, join keys are disabled");
+        // The game's XXTEA encryption uses our own key
+        network_encrypt_hook = hook_function(&network_encrypt_ref, info.modid, offsets->network_encrypt, network_encrypt, "network encryption");
     }
-    // Patch the game's xxtea encryption function to use our custom key
-    resource_check_hook = taiHookFunctionOffset(
-        &resource_check_ref,
-        info.modid,
-        0,        // Segment index
-        0x1b2086, //
-        1,
-        resource_check
-        );
-    sceClibPrintf("Hooked resource check: %08x\n", resource_check_hook);
+    else
+    {
+        log_line("Not hooking network encryption: join keys are disabled");
+    }
 
-    network_pass_hook = taiHookFunctionOffset(
-        &network_pass_ref,
-        info.modid,
-        0,        // Segment index
-        0x2465b2, //
-        1,
-        hasNetworkPass
-        );
-    sceClibPrintf("Hooked network pass check: %08x\n", network_pass_hook);
-
+    resource_check_hook = hook_function(&resource_check_ref, info.modid, offsets->resource_check, resource_check, "resource check");
+    network_pass_hook = hook_function(&network_pass_ref, info.modid, offsets->network_pass, hasNetworkPass, "network pass check");
 }
 
 void remove_hooks() {
-    taiHookRelease(https_hook, https_ref);
-    taiHookRelease(http_hook, http_ref);
-    taiHookRelease(resource_hook, resource_ref);
-    taiHookRelease(user_agent_hook, user_agent_ref);
-    if (network_encrypt_hook != 0)
-    {
-        taiHookRelease(network_encrypt_hook, network_encrypt_ref);
-    }
-    taiHookRelease(resource_check_hook, resource_check_ref);
-    taiHookRelease(network_pass_hook, network_pass_ref);
+    release_hook(&https_hook, https_ref);
+    release_hook(&http_hook, http_ref);
+    release_hook(&resource_hook, resource_ref);
+    release_hook(&user_agent_hook, user_agent_ref);
+    release_hook(&network_encrypt_hook, network_encrypt_ref);
+    release_hook(&resource_check_hook, resource_check_ref);
+    release_hook(&network_pass_hook, network_pass_ref);
 }

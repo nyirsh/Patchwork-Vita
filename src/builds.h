@@ -1,0 +1,37 @@
+#ifndef PATCHWORK_BUILDS_H
+#define PATCHWORK_BUILDS_H
+
+#include <stdint.h>
+
+// Where each hooked function is in one build of LittleBigPlanet PS Vita's eboot.bin, as offsets
+// into its first segment (Thumb code). 0 means the function hasn't been found in that build yet,
+// and it isn't hooked.
+typedef struct
+{
+    uint32_t https_url;       // returns the HTTPS server URL
+    uint32_t http_url;        // returns the HTTP server URL
+    uint32_t resource_url;    // formats http://%s/r/%s for a resource hash
+    uint32_t user_agent;      // sets up a request with the game's user agent
+    uint32_t network_encrypt; // XXTEA-encrypts P2P packets with the network key
+    uint32_t resource_check;  // accepts or refuses a resource received over P2P
+    uint32_t network_pass;    // whether the player has the online pass
+} HookOffsets;
+
+typedef struct
+{
+    const char *title_id;
+    const char *name;
+    // The eboot's module NID (tai_module_info_t.module_nid), unique to each build, updates
+    // included. 0 while it isn't known: the build is then recognised by its title ID alone.
+    uint32_t module_nid;
+    HookOffsets offsets;
+} GameBuild;
+
+// The build running as module_nid under title_id, or NULL when it isn't one we have offsets for.
+// title_id may be NULL when it couldn't be read.
+const GameBuild *FindGameBuild(uint32_t module_nid, const char *title_id);
+
+// Whether title_id is one of LittleBigPlanet PS Vita's releases, supported or not.
+int IsLbpVitaTitle(const char *title_id);
+
+#endif // PATCHWORK_BUILDS_H

@@ -18,4 +18,50 @@ ur0:tai/Patchwork.suprx
 
 Open LBP Vita and have fun!
 
-## Building from Source 
+## Building from Source
+
+You need [VitaSDK](https://vitasdk.org) (`VITASDK` set) and the `badtoml` submodule
+(`git clone --recursive`, or `git submodule update --init`):
+
+```
+cmake -S . -B build
+make -C build
+```
+
+This builds `build/patchwork.suprx`.
+
+## Supported games
+
+The plugin hooks functions at fixed places in the game's code, so it only patches the builds listed in
+[src/builds.c](src/builds.c). It recognises a build by its module NID (or, while that isn't recorded,
+by its title ID), and leaves any other game alone. At every start it logs the game's title ID and NID.
+
+| Title ID  | Release                                  | Supported |
+|-----------|------------------------------------------|-----------|
+| PCSF00021 | Europe                                   | yes       |
+| PCSA00017 | North America                            | not yet   |
+| PCSC00013 | Japan                                    | not yet   |
+| PCSD00006 | Asia                                     | not yet   |
+| PCSF00516 | Europe, Marvel Super Hero Edition        | not yet   |
+| PCSA00549 | North America, Marvel Super Hero Edition | not yet   |
+
+To add one, decrypt its eboot.bin with FAGDec (the update's, when it has one), find the same
+functions as in a supported build, and add its NID and offsets to `src/builds.c`.
+
+## Working with a Vita
+
+`tools/vita.py` talks to a Vita over VitaShell's FTP server (SELECT in VitaShell). Put the Vita's
+address in `.env` (`cp .env.example .env`), then:
+
+```
+python3 tools/vita.py status          # config.txt, the plugin, and the LBP releases installed
+python3 tools/vita.py install         # build/patchwork.suprx into ur0:tai, listed for the LBP releases on the Vita
+python3 tools/vita.py config my.yaml  # upload the plugin's config as ux0:data/patchwork.yaml
+python3 tools/vita.py log             # print the plugin's log
+python3 tools/vita.py eboots          # copy FAGDec's decrypted LBP eboots into dumps/, with their NIDs
+python3 tools/vita.py uninstall       # take the plugin out of config.txt and delete it
+```
+
+`python3 tools/vita.py --help` has the details. A change to taiHEN's config.txt applies after a
+reboot, and it's backed up into `fetched/` first. `dumps/` and `fetched/` aren't committed: they
+hold Sony's code and logs. The tool's tests run without a Vita: `python3 tools/test_vita.py`.
