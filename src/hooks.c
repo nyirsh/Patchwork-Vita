@@ -77,14 +77,9 @@ static uint32_t resource_check(int *csr, uint32_t size)
     return TAI_CONTINUE(uint32_t, hooks[HOOK_RESOURCE_CHECK].ref, csr, size);
 }
 
-// This is the HTTPS url the game uses, its fine if its not actually HTTPS
-static char *getHttpsUrl(int arg1)
-{
-    return GAME_URL;
-}
-
-// This is the HTTP url the game uses, its fine if its not actually HTTP
-static char *getHttpUrl(int arg1)
+// Replaces both the game's get_https_url and get_http_url: the server's URL is whichever scheme
+// server_url has, and the game uses it as it is
+static char *getServerUrl(int arg1)
 {
     return GAME_URL;
 }
@@ -178,8 +173,8 @@ static const struct
     const char *name;
 } HOOK_FUNCTIONS[HOOK_COUNT] = {
     // The game's get_https_url and get_http_url return our own URL
-    [HOOK_HTTPS_URL] = {offsetof(HookOffsets, https_url), getHttpsUrl, "HTTPS URL"},
-    [HOOK_HTTP_URL] = {offsetof(HookOffsets, http_url), getHttpUrl, "HTTP URL"},
+    [HOOK_HTTPS_URL] = {offsetof(HookOffsets, https_url), getServerUrl, "HTTPS URL"},
+    [HOOK_HTTP_URL] = {offsetof(HookOffsets, http_url), getServerUrl, "HTTP URL"},
     // The game's get_resource_url formats our own resource URLs
     [HOOK_RESOURCE_URL] = {offsetof(HookOffsets, resource_url), getResourceUrl, "resource URL"},
     [HOOK_USER_AGENT] = {offsetof(HookOffsets, user_agent), user_agent_swap, "user agent"},
