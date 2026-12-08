@@ -1,6 +1,7 @@
 #include "hooks.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
@@ -11,26 +12,27 @@
 #include "sha256.h"
 #include "builds.h"
 
-static SceUID https_hook;
-static tai_hook_ref_t https_ref;
+// The game's functions Patchwork hooks, each one's slot in hooks, and in HOOK_FUNCTIONS below
+enum
+{
+    HOOK_HTTPS_URL,
+    HOOK_HTTP_URL,
+    HOOK_RESOURCE_URL,
+    HOOK_USER_AGENT,
+    HOOK_NETWORK_ENCRYPT,
+    HOOK_RESOURCE_CHECK,
+    HOOK_NETWORK_PASS,
+    HOOK_COUNT
+};
 
-static SceUID http_hook;
-static tai_hook_ref_t http_ref;
+// A placed hook: uid is above 0 while it's in place, and ref continues to the game's function
+typedef struct
+{
+    SceUID uid;
+    tai_hook_ref_t ref;
+} Hook;
 
-static SceUID resource_hook;
-static tai_hook_ref_t resource_ref;
-
-static SceUID user_agent_hook;
-static tai_hook_ref_t user_agent_ref;
-
-static SceUID network_encrypt_hook;
-static tai_hook_ref_t network_encrypt_ref;
-
-static SceUID resource_check_hook;
-static tai_hook_ref_t resource_check_ref;
-
-static SceUID network_pass_hook;
-static tai_hook_ref_t network_pass_ref;
+static Hook hooks[HOOK_COUNT];
 
 static SceUID digest_key_injection;
 
@@ -48,16 +50,16 @@ uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *net
 {
     if (sceClibMemcmp(ORIGINAL_NETWORK_KEY, networkKey, 16) == 0)
     {
-        return TAI_CONTINUE(uint32_t, network_encrypt_ref, a1, a2, a3, a4, NETWORK_KEY, a6);
+        return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, NETWORK_KEY, a6);
     }
-    return TAI_CONTINUE(uint32_t, network_encrypt_ref, a1, a2, a3, a4, networkKey, a6);
+    return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, networkKey, a6);
 }
 
 const char *PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
 
 void user_agent_swap(int *idkDude, char *userAgent)
 {
-    return TAI_CONTINUE(void, user_agent_ref, idkDude, PATCHWORK_USER_AGENT);
+    return TAI_CONTINUE(void, hooks[HOOK_USER_AGENT].ref, idkDude, PATCHWORK_USER_AGENT);
 }
 
 uint32_t resource_check(int *csr, uint32_t size)
@@ -70,7 +72,7 @@ uint32_t resource_check(int *csr, uint32_t size)
         PW_PRINTF("blocking script\n");
         return 0;
     }
-    return TAI_CONTINUE(uint32_t, resource_check_ref, csr, size);
+    return TAI_CONTINUE(uint32_t, hooks[HOOK_RESOURCE_CHECK].ref, csr, size);
 }
 
 // This is the HTTPS url the game uses, its fine if its not actually HTTPS
@@ -116,7 +118,7 @@ static void log_line(const char *line)
 
 // One function of the game hooked at offset in its first segment (Thumb code). Nothing is hooked
 // when the build has no offset for it: the game then keeps its own function.
-static SceUID hook_function(tai_hook_ref_t *ref, SceUID modid, uint32_t offset, const void *function, const char *name)
+static SceUID hook_function(Hook *hook, SceUID modid, uint32_t offset, const void *function, const char *name)
 {
     char line[96];
     if (offset == 0)
@@ -126,10 +128,10 @@ static SceUID hook_function(tai_hook_ref_t *ref, SceUID modid, uint32_t offset, 
         return 0;
     }
 
-    SceUID uid = taiHookFunctionOffset(ref, modid, 0, offset, 1, function);
-    sceClibSnprintf(line, sizeof(line), "Hooked %s at 0x%06x: %08x", name, (unsigned int)offset, (unsigned int)uid);
+    hook->uid = taiHookFunctionOffset(&hook->ref, modid, 0, offset, 1, function);
+    sceClibSnprintf(line, sizeof(line), "Hooked %s at 0x%06x: %08x", name, (unsigned int)offset, (unsigned int)hook->uid);
     log_line(line);
-    return uid;
+    return hook->uid;
 }
 
 // The game's digest key replaced with key, zero-filled to DIGEST_KEY_LENGTH + 1 bytes. It's among
@@ -166,12 +168,24 @@ static SceUID inject_digest_key(SceUID modid, uint32_t offset, const char *key)
     return uid;
 }
 
-static void release_hook(SceUID *uid, tai_hook_ref_t ref)
+// What each hook replaces, and with what: the offset is one of the build's HookOffsets
+static const struct
 {
-    if (*uid > 0)
-        taiHookRelease(*uid, ref);
-    *uid = 0;
-}
+    size_t offset;
+    const void *function;
+    const char *name;
+} HOOK_FUNCTIONS[HOOK_COUNT] = {
+    // The game's get_https_url and get_http_url return our own URL
+    [HOOK_HTTPS_URL] = {offsetof(HookOffsets, https_url), getHttpsUrl, "HTTPS URL"},
+    [HOOK_HTTP_URL] = {offsetof(HookOffsets, http_url), getHttpUrl, "HTTP URL"},
+    // The game's get_resource_url formats our own resource URLs
+    [HOOK_RESOURCE_URL] = {offsetof(HookOffsets, resource_url), getResourceUrl, "resource URL"},
+    [HOOK_USER_AGENT] = {offsetof(HookOffsets, user_agent), user_agent_swap, "user agent"},
+    // The game's XXTEA encryption uses our own key: only with join keys enabled
+    [HOOK_NETWORK_ENCRYPT] = {offsetof(HookOffsets, network_encrypt), network_encrypt, "network encryption"},
+    [HOOK_RESOURCE_CHECK] = {offsetof(HookOffsets, resource_check), resource_check, "resource check"},
+    [HOOK_NETWORK_PASS] = {offsetof(HookOffsets, network_pass), hasNetworkPass, "network pass check"},
+};
 
 // The key network_encrypt uses instead of the game's: the join key's SHA-256, or random bytes when
 // there's no join key, which no one else will have
@@ -242,44 +256,38 @@ bool add_hooks(PatchworkConfig config)
     }
     sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
 
-    const HookOffsets *offsets = &build->offsets;
-
-    // The game's get_https_url and get_http_url return our own URL
-    https_hook = hook_function(&https_ref, info.modid, offsets->https_url, getHttpsUrl, "HTTPS URL");
-    http_hook = hook_function(&http_ref, info.modid, offsets->http_url, getHttpUrl, "HTTP URL");
-    // The game's get_resource_url formats our own resource URLs
-    resource_hook = hook_function(&resource_ref, info.modid, offsets->resource_url, getResourceUrl, "resource URL");
-    user_agent_hook = hook_function(&user_agent_ref, info.modid, offsets->user_agent, user_agent_swap, "user agent");
     // Requests and responses are signed with our digest key, the server's, instead of Sony's
-    digest_key_injection = inject_digest_key(info.modid, offsets->digest_key, config.digestKey);
+    digest_key_injection = inject_digest_key(info.modid, build->offsets.digest_key, config.digestKey);
+    bool patched = digest_key_injection > 0;
 
-    if (config.useJoinKey)
+    for (int i = 0; i < HOOK_COUNT; i++)
     {
-        // The game's XXTEA encryption uses our own key
-        set_network_key(config.joinKey);
-        network_encrypt_hook = hook_function(&network_encrypt_ref, info.modid, offsets->network_encrypt, network_encrypt, "network encryption");
-    }
-    else
-    {
-        log_line("Not hooking network encryption: join keys are disabled");
+        if (i == HOOK_NETWORK_ENCRYPT)
+        {
+            if (!config.useJoinKey)
+            {
+                log_line("Not hooking network encryption: join keys are disabled");
+                continue;
+            }
+            set_network_key(config.joinKey);
+        }
+
+        uint32_t offset = *(const uint32_t *)((const char *)&build->offsets + HOOK_FUNCTIONS[i].offset);
+        if (hook_function(&hooks[i], info.modid, offset, HOOK_FUNCTIONS[i].function, HOOK_FUNCTIONS[i].name) > 0)
+            patched = true;
     }
 
-    resource_check_hook = hook_function(&resource_check_ref, info.modid, offsets->resource_check, resource_check, "resource check");
-    network_pass_hook = hook_function(&network_pass_ref, info.modid, offsets->network_pass, hasNetworkPass, "network pass check");
-
-    return https_hook > 0 || http_hook > 0 || resource_hook > 0 || user_agent_hook > 0 || digest_key_injection > 0 ||
-           network_encrypt_hook > 0 || resource_check_hook > 0 || network_pass_hook > 0;
+    return patched;
 }
 
 void remove_hooks()
 {
-    release_hook(&https_hook, https_ref);
-    release_hook(&http_hook, http_ref);
-    release_hook(&resource_hook, resource_ref);
-    release_hook(&user_agent_hook, user_agent_ref);
-    release_hook(&network_encrypt_hook, network_encrypt_ref);
-    release_hook(&resource_check_hook, resource_check_ref);
-    release_hook(&network_pass_hook, network_pass_ref);
+    for (int i = 0; i < HOOK_COUNT; i++)
+    {
+        if (hooks[i].uid > 0)
+            taiHookRelease(hooks[i].uid, hooks[i].ref);
+        hooks[i].uid = 0;
+    }
     if (digest_key_injection > 0)
         taiInjectRelease(digest_key_injection);
     digest_key_injection = 0;
