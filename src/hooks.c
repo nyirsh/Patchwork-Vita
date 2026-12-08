@@ -2,6 +2,8 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
+#include <taihen.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
@@ -46,7 +48,7 @@ static uint8_t NETWORK_KEY[16];
 #define MAX_SERVER_URL_LENGTH 59
 static char GAME_URL[MAX_SERVER_URL_LENGTH + 1];
 
-uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *networkKey, int a6)
+static uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *networkKey, int a6)
 {
     if (sceClibMemcmp(ORIGINAL_NETWORK_KEY, networkKey, 16) == 0)
     {
@@ -55,14 +57,14 @@ uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *net
     return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, networkKey, a6);
 }
 
-const char *PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
+static const char *const PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
 
-void user_agent_swap(int *idkDude, char *userAgent)
+static void user_agent_swap(int *idkDude, char *userAgent)
 {
     return TAI_CONTINUE(void, hooks[HOOK_USER_AGENT].ref, idkDude, PATCHWORK_USER_AGENT);
 }
 
-uint32_t resource_check(int *csr, uint32_t size)
+static uint32_t resource_check(int *csr, uint32_t size)
 {
     // The resource's data, whose byte 32 is its type: 0xB for a script. Read in place, rather than
     // copying 64 bytes into a buffer that every thread checking a resource shared
@@ -76,24 +78,24 @@ uint32_t resource_check(int *csr, uint32_t size)
 }
 
 // This is the HTTPS url the game uses, its fine if its not actually HTTPS
-char *getHttpsUrl(int arg1)
+static char *getHttpsUrl(int arg1)
 {
     return GAME_URL;
 }
 
 // This is the HTTP url the game uses, its fine if its not actually HTTP
-char *getHttpUrl(int arg1)
+static char *getHttpUrl(int arg1)
 {
     return GAME_URL;
 }
 
-bool hasNetworkPass()
+static bool hasNetworkPass(void)
 {
     return true;
 }
 
 // This returns the URL the game uses to fetch a specific resource
-char *getResourceUrl(char *out, char *hash)
+static char *getResourceUrl(char *out, char *hash)
 {
     // http://%s/r/%s
 
@@ -280,7 +282,7 @@ bool add_hooks(PatchworkConfig config)
     return patched;
 }
 
-void remove_hooks()
+void remove_hooks(void)
 {
     for (int i = 0; i < HOOK_COUNT; i++)
     {
