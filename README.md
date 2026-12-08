@@ -31,6 +31,13 @@ make -C build
 
 This builds `build/patchwork.suprx`.
 
+The config loader and the list of supported builds have tests that run on your computer, with no
+Vita or VitaSDK: only a C compiler. `tests/stubs` stands in for the Vita's system functions.
+
+```
+tests/run.sh
+```
+
 ## Supported games
 
 The plugin hooks functions at fixed places in the game's code, so it only patches the builds listed in
