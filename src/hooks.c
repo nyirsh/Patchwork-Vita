@@ -35,6 +35,16 @@ static tai_hook_ref_t network_pass_ref;
 
 static SceUID digest_key_injection;
 
+// The key the game encrypts P2P packets with, and ours, from the join key
+static const uint8_t ORIGINAL_NETWORK_KEY[16] = {0x38, 0x82, 0x67, 0x39, 0x3e, 0xad, 0x90, 0x42, 0x28, 0x3d, 0xef, 0x11, 0x0f, 0x2e, 0x3c, 0x89};
+static uint8_t NETWORK_KEY[16];
+
+// The longest server URL Patchwork uses: the game's own, http://lbpvita.online.scee.com:10060/
+// LITTLEBIGPLANETPS3_XML. The game sprintf()s resource URLs into buffers sized for it, with no
+// limit, so a URL no longer than its own is never written past them.
+#define MAX_SERVER_URL_LENGTH 59
+static char GAME_URL[MAX_SERVER_URL_LENGTH + 1];
+
 uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *networkKey, int a6)
 {
     if (sceClibMemcmp(ORIGINAL_NETWORK_KEY, networkKey, 16) == 0)
@@ -53,10 +63,10 @@ void user_agent_swap(int *idkDude, char *userAgent)
 
 uint32_t resource_check(int *csr, uint32_t size)
 {
-    static unsigned char buf[64];
-    sceClibMemcpy(buf, (void *)*csr, 64);
-
-    if (buf[32] == 0xB)
+    // The resource's data, whose byte 32 is its type: 0xB for a script. Read in place, rather than
+    // copying 64 bytes into a buffer that every thread checking a resource shared
+    const unsigned char *data = csr != NULL ? (const unsigned char *)*csr : NULL;
+    if (data != NULL && data[32] == 0xB)
     {
         PW_PRINTF("blocking script\n");
         return 0;
@@ -88,14 +98,14 @@ char *getResourceUrl(char *out, char *hash)
 
     // TODO: allow resource URL to be set to a different server
 
-    // Copy the base of the URL
-    sceClibMemcpy(out, GAME_URL, strlen(GAME_URL));
-    // Copy the resource subdir prefix
-    sceClibMemcpy(out + strlen(GAME_URL), "/r/", 3);
-    // Copy the hash to the end of the URL
-    sceClibMemcpy(out + strlen(GAME_URL) + 3, hash, strlen(hash));
-    // Null terminate the string
-    out[strlen(GAME_URL) + strlen(hash) + 3] = '\0';
+    // <server URL>/r/<hash>: never longer than the game's own http://<its host>/r/<hash>, which out
+    // is sized for, since GAME_URL is at most MAX_SERVER_URL_LENGTH characters
+    int url_length = strlen(GAME_URL);
+    int hash_length = strlen(hash);
+    sceClibMemcpy(out, GAME_URL, url_length);
+    sceClibMemcpy(out + url_length, "/r/", 3);
+    sceClibMemcpy(out + url_length + 3, hash, hash_length);
+    out[url_length + 3 + hash_length] = '\0';
 
     return out;
 }
@@ -200,7 +210,15 @@ void add_hooks(PatchworkConfig config)
                     build->module_nid == 0 ? ", matched by title ID: its NID isn't recorded yet" : "");
     log_line(line);
 
-    strcpy(GAME_URL, config.serverUrl);
+    int url_length = strlen(config.serverUrl);
+    if (url_length > MAX_SERVER_URL_LENGTH)
+    {
+        sceClibSnprintf(line, sizeof(line), "server_url is %d characters, and the game only has room for %d: not patching anything",
+            url_length, MAX_SERVER_URL_LENGTH);
+        log_line(line);
+        return;
+    }
+    sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
 
     // Check if join key is set, randomize if not
     if (config.joinKey == NULL || config.joinKey[0] == '\0')
@@ -218,7 +236,9 @@ void add_hooks(PatchworkConfig config)
         unsigned char *outbuf = alloca(32);
         SHA256_CTX *sha256 = alloca(sizeof(SHA256_CTX));
         sha256_init(sha256);
-        sha256_update(sha256, (unsigned char *)config.joinKey, 16);
+        // All of it, as the PS3's Patchwork hashes it: 16 bytes was too short for longer keys, and
+        // read past the end of shorter ones
+        sha256_update(sha256, (unsigned char *)config.joinKey, strlen(config.joinKey));
         sha256_final(sha256, outbuf);
         sceClibMemcpy(NETWORK_KEY, outbuf, 16);
 

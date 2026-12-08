@@ -7,12 +7,6 @@
 #include "config.h"
 
 
-static const uint8_t ORIGINAL_NETWORK_KEY[16] = {0x38, 0x82, 0x67, 0x39, 0x3e, 0xad, 0x90, 0x42, 0x28, 0x3d, 0xef, 0x11, 0x0f, 0x2e, 0x3c, 0x89};
-
-static char GAME_URL[256];
-
-static uint8_t NETWORK_KEY[16];
-
 void add_hooks(PatchworkConfig config);
 void remove_hooks();
 
