@@ -29,6 +29,15 @@ add_executable(Patchwork_vita
   src/config.c
 )
 
+# version.h: the git commit the plugin is built from, logged at start
+add_custom_target(patchwork_version
+  COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${CMAKE_BINARY_DIR}/version.h
+          -P ${CMAKE_SOURCE_DIR}/cmake/version.cmake
+  BYPRODUCTS ${CMAKE_BINARY_DIR}/version.h
+)
+add_dependencies(Patchwork_vita patchwork_version)
+target_include_directories(Patchwork_vita PRIVATE ${CMAKE_BINARY_DIR})
+
 target_link_libraries(Patchwork_vita
   taihen_stub
   SceLibKernel_stub

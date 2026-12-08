@@ -5,6 +5,7 @@
 #include "clib.h"
 #include "hooks.h"
 #include "config.h"
+#include "version.h"
 
 
 
@@ -15,7 +16,7 @@ static const char* const CONFIG_FILE = "app0:patchwork.yaml";
 void _start() __attribute__((weak, alias("module_start")));
 int module_start(SceSize argc, const void *args)
 {
-    PW_PRINTF("patchwork module start! looking for config...\n");
+    PW_PRINTF("starting, version %s\n", PATCHWORK_VERSION);
     PatchworkConfig config = {};
     int status = LoadConfig(CONFIG_FILE, &config);
     if (status != 0)
