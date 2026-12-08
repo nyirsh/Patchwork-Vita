@@ -14,7 +14,11 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 #Setting C standard to prevent newer versions of VitaSDK from failing to build...
 set(CMAKE_C_STANDARD 99)#FeTetra likes C 99
 
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -O3 -fno-inline")
+# Optimised for size, and with what nothing uses left out: the plugin sits in the game's memory, and
+# nothing in it runs often enough for speed to matter. module_stop is kept explicitly, as only the
+# exports name it, which the linker doesn't see; patchwork_data_anchor is explained in main.c.
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -Os -fno-inline -ffunction-sections -fdata-sections")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections -Wl,-u,module_start -Wl,-u,module_stop -Wl,-u,patchwork_data_anchor")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-rtti -fno-exceptions")
 
 add_executable(Patchwork_vita

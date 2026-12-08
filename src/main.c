@@ -48,3 +48,8 @@ int module_stop(SceSize argc, const void *args)
 
     return SCE_KERNEL_STOP_SUCCESS;
 }
+
+// Building with --gc-sections leaves nothing in .data, and vita-elf-create can't lay out a writable
+// segment with nothing in the file ("Layout error: overlapping sections"). This keeps a word there:
+// CMakeLists.txt keeps it with -u, as nothing uses it.
+int patchwork_data_anchor = 1;
