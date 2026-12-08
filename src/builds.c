@@ -16,6 +16,17 @@ static const char *const LBP_VITA_TITLES[] = {
 // The builds Patchwork knows the functions of. To add one, dump its decrypted eboot.bin (the
 // update's, from ux0:patch, when there is one), find the same functions as in a known build, and
 // fill in its module NID, which the plugin logs at every start.
+// Version 01.22's functions, the same in both of its builds
+#define LBPV_0122_OFFSETS {          \
+    .https_url = 0x163a7e,           \
+    .http_url = 0x163994,            \
+    .resource_url = 0x163914,        \
+    .user_agent = 0x0127dc,          \
+    .network_encrypt = 0x00ce44,     \
+    .resource_check = 0x1b2086,      \
+    .network_pass = 0x2465b2,        \
+}
+
 static const GameBuild GAME_BUILDS[] = {
     {
         // Version 01.22's eboot.bin is the same in Europe (PCSF00021) and North America
@@ -23,15 +34,15 @@ static const GameBuild GAME_BUILDS[] = {
         .title_id = "PCSF00021",
         .name = "LittleBigPlanet PS Vita 01.22",
         .module_nid = 0x0714af6b,
-        .offsets = {
-            .https_url = 0x163a7e,
-            .http_url = 0x163994,
-            .resource_url = 0x163914,
-            .user_agent = 0x0127dc,
-            .network_encrypt = 0x00ce44,
-            .resource_check = 0x1b2086,
-            .network_pass = 0x2465b2,
-        },
+        .offsets = LBPV_0122_OFFSETS,
+    },
+    {
+        // The North American Marvel Super Hero Edition's 01.22 is a rebuild of the same code: it
+        // differs from the build above only in its NID and its build number (33355 for 33354)
+        .title_id = "PCSA00549",
+        .name = "LittleBigPlanet PS Vita 01.22 (build 33355)",
+        .module_nid = 0x91abdb4f,
+        .offsets = LBPV_0122_OFFSETS,
     },
 };
 

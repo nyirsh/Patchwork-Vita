@@ -41,10 +41,10 @@ by its title ID), and leaves any other game alone. At every start it logs the ga
 | --------- | ---------------------------------------- | --------- |
 | PCSF00021 | Europe                                   | yes       |
 | PCSA00017 | North America                            | yes       |
-| PCSC00013 | Japan                                    | not yet   |
-| PCSD00006 | Asia                                     | not yet   |
-| PCSF00516 | Europe, Marvel Super Hero Edition        | not yet   |
-| PCSA00549 | North America, Marvel Super Hero Edition | not yet   |
+| PCSC00013 | Japan                                    | yes       |
+| PCSD00006 | Asia                                     | yes       |
+| PCSF00516 | Europe, Marvel Super Hero Edition        | yes       |
+| PCSA00549 | North America, Marvel Super Hero Edition | yes       |
 
 To add one, decrypt its eboot.bin with FAGDec (the update's, when it has one), find the same
 functions as in a supported build, and add its NID and offsets to `src/builds.c`.
