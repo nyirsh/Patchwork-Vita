@@ -23,6 +23,8 @@ int module_start(SceSize argc, const void *args)
     sceClibPrintf("Hooking functions...\n");
 
     add_hooks(config);
+    // The hooks keep their own copies of what they need
+    FreeConfig(&config);
 
     return SCE_KERNEL_START_SUCCESS;
 }

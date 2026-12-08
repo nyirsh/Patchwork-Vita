@@ -163,7 +163,7 @@ void add_hooks(PatchworkConfig config) {
     strcpy(GAME_URL, config.serverUrl);
 
     // Check if join key is set, randomize if not
-    if (strlen(config.joinKey) <= 0)
+    if (config.joinKey == NULL || config.joinKey[0] == '\0')
     {
         sceClibPrintf("randomizing network key\n");
 
