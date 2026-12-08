@@ -6,6 +6,7 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/sysmem.h>
 
+#include "clib.h"
 #include "badtoml/toml.h"
 #include "badtoml/keymap.h"
 #include "badtoml/tokenizer.h"
@@ -19,7 +20,7 @@ static void ApplyDefaults(PatchworkConfig *out)
 {
     if (!out->serverUrl)
     {
-        sceClibPrintf("missing server URL, defaulting to refresh\n");
+        PW_PRINTF("missing server URL, defaulting to refresh\n");
         out->serverUrl = (char *)DEFAULT_SERVER_URL;
     }
     // Remove a trailing /, so the game doesn't format a double //
@@ -30,11 +31,11 @@ static void ApplyDefaults(PatchworkConfig *out)
 
     if (!out->joinKey)
     {
-        sceClibPrintf("missing joinKey, randomizing\n");
+        PW_PRINTF("missing joinKey, randomizing\n");
     }
     if (!out->digestKey)
     {
-        sceClibPrintf("missing digestKey, not patching\n");
+        PW_PRINTF("missing digestKey, not patching\n");
     }
 }
 
@@ -76,6 +77,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     SceUID cfgFile = sceIoOpen(configFile, SCE_O_RDONLY, 0);
     if (cfgFile < 0)
     {
+        PW_PRINTF("config: can't open %s (0x%08x)\n", configFile, (unsigned int)cfgFile);
         ApplyDefaults(out);
         return 1;
     }
@@ -111,7 +113,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     sceIoClose(cfgFile);
     if (read != (int)size || HasOversizedString(text))
     {
-        sceClibPrintf("config unreadable, or a value is %d characters or longer\n", MAX_VALUE_SIZE);
+        PW_PRINTF("config unreadable, or a value is %d characters or longer\n", MAX_VALUE_SIZE);
         sceKernelFreeMemBlock(block);
         ApplyDefaults(out);
         return 4;

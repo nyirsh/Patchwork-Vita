@@ -53,7 +53,7 @@ uint32_t resource_check(int* csr, uint32_t size) {
     sceClibMemcpy(buf, (void*)*csr, 64);
 
     if (buf[32] == 0xB) {
-        filelog("blocking script");
+        PW_PRINTF("blocking script\n");
         return 0;
     }
     return TAI_CONTINUE(uint32_t, resource_check_ref, csr, size);
@@ -93,11 +93,10 @@ char *getResourceUrl(char *out, char *hash)
 
     return out;
 }
-// A line in both the TTY and Patchwork's log file
+// A line on the TTY
 static void log_line(const char *line)
 {
-    sceClibPrintf("%s\n", line);
-    filelog(line);
+    PW_PRINTF("%s\n", line);
 }
 
 // One function of the game hooked at offset in its first segment (Thumb code). Nothing is hooked
@@ -165,7 +164,7 @@ void add_hooks(PatchworkConfig config) {
     // Check if join key is set, randomize if not
     if (config.joinKey == NULL || config.joinKey[0] == '\0')
     {
-        sceClibPrintf("randomizing network key\n");
+        PW_PRINTF("randomizing network key\n");
 
         // definitely random, don't worry about it
         unsigned int* randbuf = alloca(64);
@@ -182,7 +181,7 @@ void add_hooks(PatchworkConfig config) {
         sha256_final(sha256, outbuf);
         sceClibMemcpy(NETWORK_KEY, outbuf, 16);
 
-        sceClibPrintf("Loaded user provided lobby password %s\n", config.joinKey);
+        PW_PRINTF("Loaded user provided lobby password %s\n", config.joinKey);
     }
 
     const HookOffsets *offsets = &build->offsets;

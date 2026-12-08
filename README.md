@@ -57,8 +57,8 @@ address in `.env` (`cp .env.example .env`), then:
 ```
 python3 tools/vita.py status          # config.txt, the plugin, and the LBP releases installed
 python3 tools/vita.py install         # build/patchwork.suprx into ur0:tai, listed for the LBP releases on the Vita
-python3 tools/vita.py config my.yaml  # upload the plugin's config as ux0:data/patchwork.yaml
-python3 tools/vita.py log             # print the plugin's log
+python3 tools/vita.py config my.yaml  # upload the plugin's config into ux0:rePatch/<title>/ for each LBP release
+python3 tools/vita.py listen          # catlog's TTY on port 9999, showing only Patchwork's and vitals' lines
 python3 tools/vita.py eboots          # copy FAGDec's decrypted LBP eboots into dumps/, with their NIDs
 python3 tools/vita.py uninstall       # take the plugin out of config.txt and delete it
 ```

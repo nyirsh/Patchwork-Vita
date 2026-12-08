@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Works with a PS Vita over FTP (VitaShell's server: press SELECT in VitaShell to start it).
 
-    tools/vita.py status              what's on the Vita: taiHEN's config.txt, the plugin, its config
-                                      and log, and which LittleBigPlanet releases are installed
+    tools/vita.py status              what's on the Vita: taiHEN's config.txt, the plugin and rePatch,
+                                      and which LittleBigPlanet releases are installed, with their configs
     tools/vita.py install [SUPRX]     uploads the plugin (build/patchwork.suprx by default) to
                                       ur0:tai/patchwork.suprx and lists it in taiHEN's config.txt for
                                       the LittleBigPlanet releases on the Vita (--titles to pick)
     tools/vita.py uninstall           takes it out of config.txt and deletes ur0:tai/patchwork.suprx
-    tools/vita.py config [FILE]       uploads FILE as ux0:data/patchwork.yaml; with no FILE, prints it
-    tools/vita.py log                 prints the plugin's log (ux0:data/allefresher.log)
+    tools/vita.py config [FILE]       uploads FILE as the plugin's config for the LittleBigPlanet releases
+                                      on the Vita (--titles to pick), into ux0:rePatch/<title>/; with no
+                                      FILE, prints each one's
+    tools/vita.py listen [--port N]   receives the Vita's TTY over the network, as catlog sends it (9999
+                                      by default), and prints Patchwork's and vitals' lines (--all for
+                                      every line). Everything is saved into fetched/ as well
     tools/vita.py eboots              copies the decrypted eboots FAGDec wrote (ux0:FAGDec) into dumps/,
                                       and prints each one's module NID
     tools/vita.py nid ELF...          prints the module NID of decrypted eboots on this machine
@@ -16,18 +20,27 @@
 The Vita's address is VITA_HOST (and VITA_PORT, 1337 by default), from the environment or from .env at
 the top of the repository: cp .env.example .env.
 
+Games can't open files in ux0:data, so the plugin reads its config from the game's own folder
+(app0:patchwork.yaml). rePatch, a kernel plugin, lays ux0:rePatch/<title>/ over that folder, so
+the config goes there, one copy per release. Games can't write files there either, so the plugin's
+log only goes to the TTY: tools/vita.py listen shows it.
+
 config.txt changes take effect at the next reboot; replacing the plugin itself, at the next start of
 the game. config.txt is backed up into fetched/ before every change. What's copied off the Vita goes
-into fetched/ and dumps/, which aren't committed: dumps/ holds Sony's code, and the log can hold your
-lobby password."""
+into fetched/ and dumps/, which aren't committed: dumps/ holds Sony's code, and the TTY logs can hold
+your lobby password."""
 
 import argparse
 import datetime
 import ftplib
 import io
 import os
+import re
+import signal
+import socketserver
 import struct
 import sys
+import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FETCHED = os.path.join(ROOT, "fetched")
@@ -39,9 +52,14 @@ PLUGIN = "/ur0:/tai/patchwork.suprx"
 PLUGIN_LINE = "ur0:tai/patchwork.suprx"
 # taiHEN reads ux0:tai/config.txt when it's there, and ur0:tai/config.txt otherwise
 TAI_CONFIGS = ("/ux0:/tai/config.txt", "/ur0:/tai/config.txt")
-CONFIG = "/ux0:/data/patchwork.yaml"
-LOG = "/ux0:/data/allefresher.log"
+# What the plugin reads as app0:patchwork.yaml, through rePatch
+REPATCH = "/ux0:/rePatch"
+CONFIG_NAME = "patchwork.yaml"
 FAGDEC = "/ux0:/FAGDec"
+
+# Lines on the TTY from the Patchwork plugin (PW_PRINTF in src/clib.h) and from vitals' modules
+WANTED_LINE = re.compile(r"\s*(patchwork:|vitals-[\w-]+:)")
+DEFAULT_LISTEN_PORT = 9999
 
 # Every release of LittleBigPlanet PS Vita (src/builds.c)
 TITLES = {
@@ -161,6 +179,16 @@ def active_tai_config(ftp):
         if data is not None:
             return path, data.decode("latin1")
     sys.exit("No taiHEN config.txt in ux0:tai or ur0:tai: is HENkaku/taiHEN installed?")
+
+
+def has_repatch(text):
+    """Whether taiHEN's config.txt loads rePatch"""
+    return any(line.strip().lower().endswith("/repatch.skprx") and not line.strip().startswith("#")
+               for line in text.splitlines())
+
+
+def repatch_config(title):
+    return f"{REPATCH}/{title}/{CONFIG_NAME}"
 
 
 def is_our_line(line):
@@ -294,8 +322,7 @@ def status(ftp):
             print(f"{other}: there too, but taiHEN reads {path}")
     print()
     print(f"{PLUGIN}: {'installed' if exists(ftp, PLUGIN) else 'missing'}")
-    print(f"{CONFIG}: {'there' if exists(ftp, CONFIG) else 'missing (tools/vita.py config FILE)'}")
-    print(f"{LOG}: {'there' if exists(ftp, LOG) else 'missing (the plugin writes it when the game starts)'}")
+    print(f"rePatch: {'in config.txt' if has_repatch(text) else 'not in config.txt: the plugin cannot read its config'}")
     print()
     print("LittleBigPlanet PS Vita:")
     games = installed_games(ftp)
@@ -306,7 +333,14 @@ def status(ftp):
         else:
             state = "not installed"
         listed = f"*{title}" in (line.strip() for line in text.splitlines())
-        print(f"  {title} {region}: {state}{', listed in config.txt' if listed else ''}")
+        notes = [state]
+        if listed:
+            notes.append("listed in config.txt")
+        if exists(ftp, repatch_config(title)):
+            notes.append("config in ux0:rePatch")
+        elif title in games:
+            notes.append("no config (tools/vita.py config FILE)")
+        print(f"  {title} {region}: {', '.join(notes)}")
 
 
 def install(ftp, source, titles=None):
@@ -329,8 +363,9 @@ def install(ftp, source, titles=None):
         print("Reboot the Vita for taiHEN to load it.")
     else:
         print("Start the game again to load the new plugin.")
-    if not exists(ftp, CONFIG):
-        print(f"There's no {CONFIG} yet: upload one with tools/vita.py config FILE.")
+    missing = [title for title in titles if not exists(ftp, repatch_config(title))]
+    if missing:
+        print(f"No config for {', '.join(missing)} yet: upload one with tools/vita.py config FILE.")
 
 
 def uninstall(ftp):
@@ -342,30 +377,106 @@ def uninstall(ftp):
         print(f"{PLUGIN}: deleted")
     else:
         print(f"{PLUGIN}: already gone")
-    print(f"{CONFIG} and {LOG} are left on the Vita. Reboot it for taiHEN to forget the plugin.")
+    for title in TITLES:
+        path = repatch_config(title)
+        if not exists(ftp, path):
+            continue
+        folder, name = path.rsplit("/", 1)
+        ftp.cwd(folder)
+        ftp.delete(name)
+        print(f"{path}: deleted")
+        # The title's rePatch folder only goes if nothing else is in it: other mods may use it
+        if listing(ftp, folder) == ({}, []):
+            ftp.cwd(REPATCH)
+            ftp.rmd(folder)
+    print("Reboot the Vita for taiHEN to forget the plugin.")
 
 
-def config(ftp, source):
+def config(ftp, source, titles=None):
+    """FILE as the config of titles, or else of every LittleBigPlanet release on the Vita; with no
+    FILE, each one's config"""
+    if titles is None:
+        titles = sorted(installed_games(ftp))
+        if not titles:
+            sys.exit("No LittleBigPlanet release is installed on the Vita (nor on a game card in it): "
+                     "install one, or name the ones to use with --titles")
     if source is None:
-        data = read(ftp, CONFIG)
-        if data is None:
-            sys.exit(f"{CONFIG}: not there")
-        sys.stdout.write(data.decode("utf-8", "replace"))
+        for title in titles:
+            data = read(ftp, repatch_config(title))
+            print(f"-- {repatch_config(title)}: {'not there' if data is None else f'{len(data)} bytes'}")
+            if data is not None:
+                sys.stdout.write(data.decode("utf-8", "replace"))
         return
     with open(source, "rb") as file:
         data = file.read()
-    make_directory(ftp, "/ux0:/data")
-    write(ftp, CONFIG, data)
-    print(f"{source} -> {CONFIG} ({len(data)} bytes). It's read when the game starts.")
+    make_directory(ftp, REPATCH)
+    for title in titles:
+        make_directory(ftp, f"{REPATCH}/{title}")
+        write(ftp, repatch_config(title), data)
+        print(f"{source} -> {repatch_config(title)} ({len(data)} bytes)")
+    print("It's read when the game starts.")
+    _, text = active_tai_config(ftp)
+    if not has_repatch(text):
+        print("rePatch isn't in taiHEN's config.txt: install it, or the game won't see this file.")
 
 
-def log(ftp):
-    data = read(ftp, LOG)
-    if data is None:
-        sys.exit(f"{LOG}: not there (the plugin writes it when the game starts)")
-    local = save(data, FETCHED, "allefresher.log")
-    sys.stdout.write(data.decode("utf-8", "replace"))
-    print(f"-- saved as {os.path.relpath(local, ROOT)}")
+def is_wanted(line):
+    return WANTED_LINE.match(line) is not None
+
+
+def relay(stream, show, save_line, show_all=False):
+    """Each line of stream (bytes) to save_line, and the wanted ones (or all) to show"""
+    for raw in stream:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        save_line(line)
+        if show_all or is_wanted(line):
+            show(line)
+
+
+def listen(port, show_all=False):
+    """A TCP server for catlog (like nc -kl PORT): any number of connections, one after another or at
+    once, until Ctrl-C"""
+    os.makedirs(FETCHED, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(FETCHED, f"tty-{stamp}.log")
+    lock = threading.Lock()
+    saved = open(path, "a", encoding="utf-8")
+
+    def save_line(line):
+        with lock:
+            saved.write(line + "\n")
+            saved.flush()
+
+    def show(line):
+        with lock:
+            print(f"{datetime.datetime.now():%H:%M:%S} {line}", flush=True)
+
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            save_line(f"-- connection from {self.client_address[0]}")
+            relay(self.rfile, show, save_line, show_all)
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    try:
+        server = Server(("", port), Handler)
+    except OSError as error:
+        sys.exit(f"Can't listen on port {port}: {error} (is nc or another listener still running?)")
+    print(f"Listening on port {port}, for catlog on the Vita. "
+          f"{'Every line' if show_all else 'Patchwork and vitals lines'} below; everything goes into "
+          f"{os.path.relpath(path, ROOT)}. Ctrl-C stops.", flush=True)
+    # kill stops it as cleanly as Ctrl-C
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt))
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        server.server_close()
+        saved.close()
+        print(f"Saved as {os.path.relpath(path, ROOT)}")
 
 
 def eboots(ftp):
@@ -428,7 +539,11 @@ def main():
     commands.add_parser("uninstall")
     command = commands.add_parser("config")
     command.add_argument("file", nargs="?")
-    commands.add_parser("log")
+    command.add_argument("--titles", nargs="+", choices=sorted(TITLES),
+                         help="the releases to use it for (by default, the ones on the Vita)")
+    command = commands.add_parser("listen")
+    command.add_argument("--port", type=int, default=DEFAULT_LISTEN_PORT)
+    command.add_argument("--all", action="store_true", help="print every line, not only Patchwork's and vitals'")
     commands.add_parser("eboots")
     command = commands.add_parser("nid")
     command.add_argument("elf", nargs="+")
@@ -436,6 +551,9 @@ def main():
 
     if arguments.command == "nid":
         nid(arguments.elf)
+        return
+    if arguments.command == "listen":
+        listen(arguments.port, arguments.all)
         return
     ftp = connect()
     try:
@@ -446,9 +564,7 @@ def main():
         elif arguments.command == "uninstall":
             uninstall(ftp)
         elif arguments.command == "config":
-            config(ftp, arguments.file)
-        elif arguments.command == "log":
-            log(ftp)
+            config(ftp, arguments.file, arguments.titles)
         elif arguments.command == "eboots":
             eboots(ftp)
     finally:

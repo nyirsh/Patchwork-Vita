@@ -8,19 +8,22 @@
 
 
 
+// Games can't open files in ux0:data, so the config is in the game's own folder: rePatch puts
+// ux0:rePatch/<title ID>/patchwork.yaml there
+static const char* const CONFIG_FILE = "app0:patchwork.yaml";
+
 void _start() __attribute__((weak, alias("module_start")));
 int module_start(SceSize argc, const void *args)
 {
-    sceClibPrintf("patchwork module start! looking for config...\n");
-    log_init();
+    PW_PRINTF("patchwork module start! looking for config...\n");
     PatchworkConfig config = {};
-    int status = LoadConfig("ux0:/data/patchwork.yaml", &config);
+    int status = LoadConfig(CONFIG_FILE, &config);
     if (status != 0)
     {
-        sceClibPrintf("config loader failed!\n");
+        PW_PRINTF("config loader failed (%d)!\n", status);
     }
 
-    sceClibPrintf("Hooking functions...\n");
+    PW_PRINTF("Hooking functions...\n");
 
     add_hooks(config);
     // The hooks keep their own copies of what they need
@@ -32,7 +35,6 @@ int module_start(SceSize argc, const void *args)
 int module_stop(SceSize argc, const void *args)
 {
     remove_hooks();
-    log_finish();
 
     return SCE_KERNEL_STOP_SUCCESS;
 }

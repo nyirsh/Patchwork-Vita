@@ -19,7 +19,7 @@ typedef struct
 
 #define MAIN_CONFIG_SECTION "patchwork"
 
-// Fills out, with defaults for whatever is missing even when it fails (non-zero)
+// Fills out from configFile, with defaults for whatever is missing even when it fails (non-zero)
 int LoadConfig(const char* configFile, PatchworkConfig* out);
 // Frees the config's memory: its strings can't be used afterwards
 void FreeConfig(PatchworkConfig* config);

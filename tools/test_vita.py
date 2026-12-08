@@ -64,6 +64,11 @@ class FakeVitaShell:
     def delete(self, name):
         del self.files[self.current + "/" + name]
 
+    def rmd(self, path):
+        if any(other.startswith(path + "/") for other in list(self.files) + list(self.folders)):
+            raise ftplib.error_perm("550 not empty")
+        self.folders.discard(path)
+
 
 def sfo(values):
     """A PARAM.SFO with string values"""
@@ -217,13 +222,49 @@ class Commands(unittest.TestCase):
         output = self.run_quietly(vita.status, ftp)
         self.assertIn("PCSF00021 Europe: game card, version 01.11 (updated)", output)
 
-    def test_config_upload(self):
-        ftp = FakeVitaShell({"/ur0:/tai/config.txt": CONFIG_TXT.encode()})
+    def write_config(self):
         local = os.path.join(self.folder.name, "patchwork.yaml")
         with open(local, "w") as file:
             file.write('[patchwork]\nserver_url = "http://example"\n')
-        self.run_quietly(vita.config, ftp, local)
-        self.assertEqual(ftp.files["/ux0:/data/patchwork.yaml"], b'[patchwork]\nserver_url = "http://example"\n')
+        return local
+
+    def test_config_upload_goes_to_repatch_for_the_games_on_the_vita(self):
+        ftp = FakeVitaShell({
+            "/ur0:/tai/config.txt": (CONFIG_TXT + "*KERNEL\nur0:tai/repatch.skprx\n").encode(),
+            "/ux0:/app/PCSA00017/sce_sys/param.sfo": sfo({"APP_VER": "01.00"}),
+            "/gro0:/app/PCSF00021/sce_sys/param.sfo": sfo({"APP_VER": "01.00"}),
+        })
+        output = self.run_quietly(vita.config, ftp, self.write_config())
+        expected = b'[patchwork]\nserver_url = "http://example"\n'
+        self.assertEqual(ftp.files["/ux0:/rePatch/PCSA00017/patchwork.yaml"], expected)
+        self.assertEqual(ftp.files["/ux0:/rePatch/PCSF00021/patchwork.yaml"], expected)
+        self.assertEqual(len([path for path in ftp.files if path.startswith("/ux0:/rePatch/")]), 2)
+        self.assertNotIn("isn't in taiHEN's config.txt", output)
+
+    def test_config_upload_for_titles_warns_without_repatch(self):
+        ftp = FakeVitaShell({"/ur0:/tai/config.txt": CONFIG_TXT.encode()})
+        output = self.run_quietly(vita.config, ftp, self.write_config(), ["PCSD00006"])
+        self.assertIn("/ux0:/rePatch/PCSD00006/patchwork.yaml", ftp.files)
+        self.assertIn("rePatch isn't in taiHEN's config.txt", output)
+
+    def test_uninstall_removes_configs_but_not_other_mods(self):
+        ftp = FakeVitaShell({
+            "/ur0:/tai/config.txt": vita.add_plugin(CONFIG_TXT, ["PCSA00017", "PCSF00021"]).encode(),
+            "/ur0:/tai/patchwork.suprx": b"x",
+            "/ux0:/rePatch/PCSA00017/patchwork.yaml": b"a",
+            "/ux0:/rePatch/PCSF00021/patchwork.yaml": b"b",
+            "/ux0:/rePatch/PCSF00021/other_mod.bin": b"c",
+        })
+        self.run_quietly(vita.uninstall, ftp)
+        self.assertNotIn("/ux0:/rePatch/PCSA00017/patchwork.yaml", ftp.files)
+        self.assertNotIn("/ux0:/rePatch/PCSA00017", ftp.folders)
+        self.assertNotIn("/ux0:/rePatch/PCSF00021/patchwork.yaml", ftp.files)
+        self.assertIn("/ux0:/rePatch/PCSF00021/other_mod.bin", ftp.files)
+
+    def test_has_repatch(self):
+        self.assertTrue(vita.has_repatch("*KERNEL\r\nur0:tai/rePatch.skprx\r\n"))
+        self.assertFalse(vita.has_repatch("*KERNEL\n#ur0:tai/repatch.skprx\n"))
+        self.assertFalse(vita.has_repatch(CONFIG_TXT))
 
     def test_eboots(self):
         ftp = FakeVitaShell({
@@ -247,8 +288,31 @@ class Commands(unittest.TestCase):
         })
         output = self.run_quietly(vita.status, ftp)
         self.assertIn("/ur0:/tai/patchwork.suprx: installed", output)
-        self.assertIn("PCSF00021 Europe: installed, version 01.00, listed in config.txt", output)
+        self.assertIn("PCSF00021 Europe: installed, version 01.00, listed in config.txt, "
+                      "no config (tools/vita.py config FILE)", output)
+        self.assertIn("rePatch: not in config.txt", output)
         self.assertIn("PCSA00017 North America: not installed", output)
+
+
+class Listen(unittest.TestCase):
+    def test_is_wanted(self):
+        self.assertTrue(vita.is_wanted("patchwork: config: reading app0:patchwork.yaml"))
+        self.assertTrue(vita.is_wanted("vitals-http: [145706 ms] handshake ok host=example"))
+        self.assertTrue(vita.is_wanted("  vitals-boot: [4277 ms] module loaded"))
+        self.assertFalse(vita.is_wanted("[SceShell] some other module"))
+        self.assertFalse(vita.is_wanted("a line about patchwork: not ours"))
+
+    def test_relay_saves_everything_and_shows_ours(self):
+        stream = io.BytesIO(b"patchwork: Hooking functions...\r\nnoise\nvitals-dns: query\npartial")
+        shown, saved = [], []
+        vita.relay(stream, shown.append, saved.append)
+        self.assertEqual(shown, ["patchwork: Hooking functions...", "vitals-dns: query"])
+        self.assertEqual(saved, ["patchwork: Hooking functions...", "noise", "vitals-dns: query", "partial"])
+
+    def test_relay_all(self):
+        shown = []
+        vita.relay(io.BytesIO(b"noise\n"), shown.append, lambda line: None, show_all=True)
+        self.assertEqual(shown, ["noise"])
 
 
 if __name__ == "__main__":
