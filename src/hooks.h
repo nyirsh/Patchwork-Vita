@@ -7,7 +7,7 @@
 #include "config.h"
 
 
-void add_hooks(PatchworkConfig config);
+bool add_hooks(PatchworkConfig config);
 void remove_hooks();
 
 uint32_t network_encrypt(int a1,int a2,uint32_t *a3,uint32_t a4,uint8_t* networkKey,int a6);

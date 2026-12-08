@@ -174,7 +174,8 @@ static void release_hook(SceUID *uid, tai_hook_ref_t ref)
     *uid = 0;
 }
 
-void add_hooks(PatchworkConfig config)
+// Returns whether anything was hooked or patched: if not, the plugin can be unloaded
+bool add_hooks(PatchworkConfig config)
 {
     char line[128];
 
@@ -183,7 +184,7 @@ void add_hooks(PatchworkConfig config)
     if (taiGetModuleInfo(TAI_MAIN_MODULE, &info) < 0)
     {
         log_line("Couldn't read the game's module info: not hooking anything");
-        return;
+        return false;
     }
 
     char title_id[16] = {0};
@@ -203,7 +204,7 @@ void add_hooks(PatchworkConfig config)
             log_line("This LittleBigPlanet build isn't supported yet: not hooking anything");
         else
             log_line("Not a LittleBigPlanet PS Vita game: not hooking anything");
-        return;
+        return false;
     }
 
     sceClibSnprintf(line, sizeof(line), "Patching %s (%s)%s", build->name, title ? title : build->title_id,
@@ -216,7 +217,7 @@ void add_hooks(PatchworkConfig config)
         sceClibSnprintf(line, sizeof(line), "server_url is %d characters, and the game only has room for %d: not patching anything",
             url_length, MAX_SERVER_URL_LENGTH);
         log_line(line);
-        return;
+        return false;
     }
     sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
 
@@ -269,6 +270,9 @@ void add_hooks(PatchworkConfig config)
 
     resource_check_hook = hook_function(&resource_check_ref, info.modid, offsets->resource_check, resource_check, "resource check");
     network_pass_hook = hook_function(&network_pass_ref, info.modid, offsets->network_pass, hasNetworkPass, "network pass check");
+
+    return https_hook > 0 || http_hook > 0 || resource_hook > 0 || user_agent_hook > 0 || digest_key_injection > 0 ||
+           network_encrypt_hook > 0 || resource_check_hook > 0 || network_pass_hook > 0;
 }
 
 void remove_hooks()

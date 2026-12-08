@@ -28,10 +28,16 @@ int module_start(SceSize argc, const void *args)
 
     PW_PRINTF("Hooking functions...\n");
 
-    add_hooks(config);
+    bool hooked = add_hooks(config);
     // The hooks keep their own copies of what they need
     FreeConfig(&config);
 
+    // Nothing to keep the plugin in the game's memory for
+    if (!hooked)
+    {
+        PW_PRINTF("nothing hooked, unloading\n");
+        return SCE_KERNEL_START_NO_RESIDENT;
+    }
     return SCE_KERNEL_START_SUCCESS;
 }
 
