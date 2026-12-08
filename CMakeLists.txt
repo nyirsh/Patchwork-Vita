@@ -42,6 +42,15 @@ add_custom_target(patchwork_version
 add_dependencies(Patchwork_vita patchwork_version)
 target_include_directories(Patchwork_vita PRIVATE ${CMAKE_BINARY_DIR})
 
+# CI turns this on, so a new warning fails the build instead of scrolling past. Only Patchwork's own
+# sources: badtoml's have warnings of their own, and its helper.h brings -Wchar-subscripts into
+# config.c.
+option(PATCHWORK_WERROR "Treat warnings in Patchwork's own sources as errors" OFF)
+if(PATCHWORK_WERROR)
+  set_source_files_properties(src/main.c src/clib.c src/sha256.c src/hooks.c src/builds.c src/config.c
+    PROPERTIES COMPILE_OPTIONS "-Werror;-Wno-error=char-subscripts")
+endif()
+
 target_link_libraries(Patchwork_vita
   taihen_stub
   SceLibKernel_stub
