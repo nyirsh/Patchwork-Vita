@@ -1,6 +1,5 @@
 #include "config.h"
 
-#include <stdio.h>
 #include <string.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/kernel/clib.h>
@@ -14,17 +13,17 @@
 // Anything bigger isn't a Patchwork config, and isn't worth taking the game's memory for
 #define MAX_CONFIG_SIZE (64 * 1024)
 
-static const char *DEFAULT_SERVER_URL = "http://lbp.lbpbonsai.com/lbp";
-
-static void ApplyDefaults(PatchworkConfig *out)
+static void CheckValues(PatchworkConfig *out)
 {
-    if (!out->serverUrl)
+    // There's no default server: without one, the game is left talking to its own
+    if (!out->serverUrl || !out->serverUrl[0])
     {
-        PW_PRINTF("missing server URL, defaulting to refresh\n");
-        out->serverUrl = (char *)DEFAULT_SERVER_URL;
+        PW_PRINTF("config: no server_url\n");
+        out->serverUrl = NULL;
+        return;
     }
     // Remove a trailing /, so the game doesn't format a double //
-    else if (out->serverUrl[strlen(out->serverUrl) - 1] == '/')
+    if (out->serverUrl[strlen(out->serverUrl) - 1] == '/')
     {
         out->serverUrl[strlen(out->serverUrl) - 1] = '\0';
     }
@@ -78,18 +77,16 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     if (cfgFile < 0)
     {
         PW_PRINTF("config: can't open %s (0x%08x)\n", configFile, (unsigned int)cfgFile);
-        ApplyDefaults(out);
         return 1;
     }
-    SceOff size = sceIoLseek(cfgFile, 0, SEEK_END);
+    SceOff size = sceIoLseek(cfgFile, 0, SCE_SEEK_END);
     if (size <= 0 || size > MAX_CONFIG_SIZE)
     {
         PW_PRINTF("config: %s is empty or over %d bytes\n", configFile, MAX_CONFIG_SIZE);
         sceIoClose(cfgFile);
-        ApplyDefaults(out);
         return 2;
     }
-    sceIoLseek(cfgFile, 0, SEEK_SET);
+    sceIoLseek(cfgFile, 0, SCE_SEEK_SET);
     SceSize maxEntries = CountLines(cfgFile) + 1; // At most one entry per line, plus the end of the file
 
     // One block holds the file's text, then the parser's entries, which hold the config's strings:
@@ -104,19 +101,17 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
         if (block >= 0)
             sceKernelFreeMemBlock(block);
         sceIoClose(cfgFile);
-        ApplyDefaults(out);
         return 3;
     }
     sceClibMemset(text, 0, blockSize);
 
-    sceIoLseek(cfgFile, 0, SEEK_SET);
+    sceIoLseek(cfgFile, 0, SCE_SEEK_SET);
     int read = sceIoRead(cfgFile, text, (SceSize)size);
     sceIoClose(cfgFile);
     if (read != (int)size || HasOversizedString(text))
     {
         PW_PRINTF("config unreadable, or a value is %d characters or longer\n", MAX_VALUE_SIZE);
         sceKernelFreeMemBlock(block);
-        ApplyDefaults(out);
         return 4;
     }
 
@@ -135,7 +130,9 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     TOMLApplyEntriesToKeyMap(entries, maxEntries, key_map, sizeof(key_map) / sizeof(key_map[0]));
 
     out->memblock = block;
-    ApplyDefaults(out);
+    CheckValues(out);
+    if (!out->serverUrl)
+        return 5;
     PW_PRINTF("config: loaded %s (%d bytes), server %s\n", configFile, (int)size, out->serverUrl);
     return 0;
 }

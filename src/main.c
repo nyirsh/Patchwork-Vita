@@ -20,7 +20,10 @@ int module_start(SceSize argc, const void *args)
     int status = LoadConfig(CONFIG_FILE, &config);
     if (status != 0)
     {
-        PW_PRINTF("config loader failed (%d)!\n", status);
+        // Don't send the game, and the player's PSN ticket, anywhere they didn't choose
+        PW_PRINTF("config loader failed (%d), not patching the game\n", status);
+        FreeConfig(&config);
+        return SCE_KERNEL_START_NO_RESIDENT;
     }
 
     PW_PRINTF("Hooking functions...\n");
