@@ -242,7 +242,8 @@ void add_hooks(PatchworkConfig config)
         sha256_final(sha256, outbuf);
         sceClibMemcpy(NETWORK_KEY, outbuf, 16);
 
-        PW_PRINTF("Loaded user provided lobby password %s\n", config.joinKey);
+        // Not the key itself: the TTY goes over the network, and into saved logs
+        PW_PRINTF("Loaded the join key (%d characters)\n", strlen(config.joinKey));
     }
 
     const HookOffsets *offsets = &build->offsets;
