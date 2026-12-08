@@ -11,20 +11,25 @@
 
 int LoadConfig(const char* configFile, PatchworkConfig* out)
 {
-    char fbuf[200];
-
+    // Static: the config's strings point into it, and they're used after this returns
+    static char fbuf[200];
+    sceClibMemset(fbuf, 0, sizeof(fbuf));
 
     SceUID cfgFile = sceIoOpen(configFile, SCE_O_RDONLY, 0755);
     if (cfgFile < 0)
     {
         return 1;
     }
-    SceOff size = sceIoLseek(cfgFile, 0, SEEK_SET);
-    if (size > 200)
+    SceOff size = sceIoLseek(cfgFile, 0, SEEK_END);
+    if (size < 0 || size >= (SceOff)sizeof(fbuf))
     {
+        sceIoClose(cfgFile);
         return 2;
     }
-    sceIoRead(cfgFile, fbuf, sizeof(fbuf));
+    sceIoLseek(cfgFile, 0, SEEK_SET);
+    // One byte short of the buffer, so it always ends in a 0 for the parser
+    sceIoRead(cfgFile, fbuf, sizeof(fbuf) - 1);
+    sceIoClose(cfgFile);
 
     Lexer l = MakeLexer(fbuf);
 
