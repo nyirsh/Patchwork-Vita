@@ -1,6 +1,5 @@
 #include "hooks.h"
 
-#include <alloca.h>
 #include <stdbool.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/processmgr.h>
@@ -174,6 +173,28 @@ static void release_hook(SceUID *uid, tai_hook_ref_t ref)
     *uid = 0;
 }
 
+// The key network_encrypt uses instead of the game's: the join key's SHA-256, or random bytes when
+// there's no join key, which no one else will have
+static void set_network_key(const char *joinKey)
+{
+    if (joinKey == NULL || joinKey[0] == '\0')
+    {
+        PW_PRINTF("randomizing network key\n");
+        sceKernelGetRandomNumber(NETWORK_KEY, sizeof(NETWORK_KEY));
+        return;
+    }
+
+    unsigned char hash[32];
+    SHA256_CTX sha256;
+    sha256_init(&sha256);
+    sha256_update(&sha256, (const unsigned char *)joinKey, strlen(joinKey));
+    sha256_final(&sha256, hash);
+    sceClibMemcpy(NETWORK_KEY, hash, sizeof(NETWORK_KEY));
+
+    // Not the key itself: the TTY goes over the network, and into saved logs
+    PW_PRINTF("Loaded the join key (%d characters)\n", strlen(joinKey));
+}
+
 // Returns whether anything was hooked or patched: if not, the plugin can be unloaded
 bool add_hooks(PatchworkConfig config)
 {
@@ -215,37 +236,11 @@ bool add_hooks(PatchworkConfig config)
     if (url_length > MAX_SERVER_URL_LENGTH)
     {
         sceClibSnprintf(line, sizeof(line), "server_url is %d characters, and the game only has room for %d: not patching anything",
-            url_length, MAX_SERVER_URL_LENGTH);
+                        url_length, MAX_SERVER_URL_LENGTH);
         log_line(line);
         return false;
     }
     sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
-
-    // Check if join key is set, randomize if not
-    if (config.joinKey == NULL || config.joinKey[0] == '\0')
-    {
-        PW_PRINTF("randomizing network key\n");
-
-        // definitely random, don't worry about it
-        unsigned int *randbuf = alloca(64);
-        sceKernelGetRandomNumber(randbuf, 64);
-        sceClibMemcpy(NETWORK_KEY, randbuf, 16);
-    }
-    else
-    {
-        // SHA256 the password
-        unsigned char *outbuf = alloca(32);
-        SHA256_CTX *sha256 = alloca(sizeof(SHA256_CTX));
-        sha256_init(sha256);
-        // All of it, as the PS3's Patchwork hashes it: 16 bytes was too short for longer keys, and
-        // read past the end of shorter ones
-        sha256_update(sha256, (unsigned char *)config.joinKey, strlen(config.joinKey));
-        sha256_final(sha256, outbuf);
-        sceClibMemcpy(NETWORK_KEY, outbuf, 16);
-
-        // Not the key itself: the TTY goes over the network, and into saved logs
-        PW_PRINTF("Loaded the join key (%d characters)\n", strlen(config.joinKey));
-    }
 
     const HookOffsets *offsets = &build->offsets;
 
@@ -261,6 +256,7 @@ bool add_hooks(PatchworkConfig config)
     if (config.useJoinKey)
     {
         // The game's XXTEA encryption uses our own key
+        set_network_key(config.joinKey);
         network_encrypt_hook = hook_function(&network_encrypt_ref, info.modid, offsets->network_encrypt, network_encrypt, "network encryption");
     }
     else
