@@ -33,26 +33,31 @@ static tai_hook_ref_t resource_check_ref;
 static SceUID network_pass_hook;
 static tai_hook_ref_t network_pass_ref;
 
+static SceUID digest_key_injection;
 
-
-uint32_t network_encrypt(int a1,int a2,uint32_t *a3,uint32_t a4,uint8_t* networkKey,int a6) {
-    if (sceClibMemcmp(ORIGINAL_NETWORK_KEY, networkKey, 16) == 0) {
-      return TAI_CONTINUE(uint32_t, network_encrypt_ref, a1, a2, a3, a4, NETWORK_KEY, a6);
+uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *networkKey, int a6)
+{
+    if (sceClibMemcmp(ORIGINAL_NETWORK_KEY, networkKey, 16) == 0)
+    {
+        return TAI_CONTINUE(uint32_t, network_encrypt_ref, a1, a2, a3, a4, NETWORK_KEY, a6);
     }
     return TAI_CONTINUE(uint32_t, network_encrypt_ref, a1, a2, a3, a4, networkKey, a6);
 }
 
-const char* PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
+const char *PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
 
-void user_agent_swap(int* idkDude, char* userAgent) {
+void user_agent_swap(int *idkDude, char *userAgent)
+{
     return TAI_CONTINUE(void, user_agent_ref, idkDude, PATCHWORK_USER_AGENT);
 }
 
-uint32_t resource_check(int* csr, uint32_t size) {
+uint32_t resource_check(int *csr, uint32_t size)
+{
     static unsigned char buf[64];
-    sceClibMemcpy(buf, (void*)*csr, 64);
+    sceClibMemcpy(buf, (void *)*csr, 64);
 
-    if (buf[32] == 0xB) {
+    if (buf[32] == 0xB)
+    {
         PW_PRINTF("blocking script\n");
         return 0;
     }
@@ -71,7 +76,8 @@ char *getHttpUrl(int arg1)
     return GAME_URL;
 }
 
-bool hasNetworkPass() {
+bool hasNetworkPass()
+{
     return true;
 }
 
@@ -117,6 +123,40 @@ static SceUID hook_function(tai_hook_ref_t *ref, SceUID modid, uint32_t offset, 
     return uid;
 }
 
+// The game's digest key replaced with key, zero-filled to DIGEST_KEY_LENGTH + 1 bytes. It's among
+// the game's constants, which taiHEN can write to and restores when the injection is released.
+static SceUID inject_digest_key(SceUID modid, uint32_t offset, const char *key)
+{
+    char line[96];
+    if (key == NULL)
+    {
+        log_line("Not patching the digest key: there's no digest_key in the config");
+        return 0;
+    }
+    if (offset == 0)
+    {
+        log_line("Not patching the digest key: no offset for this build");
+        return 0;
+    }
+    int length = strlen(key);
+    if (length > DIGEST_KEY_LENGTH)
+    {
+        sceClibSnprintf(line, sizeof(line), "Not patching the digest key: it's %d characters, and only %d fit",
+                        length, DIGEST_KEY_LENGTH);
+        log_line(line);
+        return 0;
+    }
+
+    char padded[DIGEST_KEY_LENGTH + 1];
+    sceClibMemset(padded, 0, sizeof(padded));
+    sceClibMemcpy(padded, key, length);
+    SceUID uid = taiInjectData(modid, 0, offset, padded, sizeof(padded));
+    sceClibSnprintf(line, sizeof(line), "Patched the digest key (%d characters) at 0x%06x: %08x",
+                    length, (unsigned int)offset, (unsigned int)uid);
+    log_line(line);
+    return uid;
+}
+
 static void release_hook(SceUID *uid, tai_hook_ref_t ref)
 {
     if (*uid > 0)
@@ -124,7 +164,8 @@ static void release_hook(SceUID *uid, tai_hook_ref_t ref)
     *uid = 0;
 }
 
-void add_hooks(PatchworkConfig config) {
+void add_hooks(PatchworkConfig config)
+{
     char line[128];
 
     tai_module_info_t info;
@@ -142,7 +183,7 @@ void add_hooks(PatchworkConfig config) {
 
     // Logged at every start, so a new build's NID can be read off the log and added to builds.c
     sceClibSnprintf(line, sizeof(line), "Game: %s, module %s, NID 0x%08x",
-        title ? title : "(unknown title ID)", info.name, (unsigned int)info.module_nid);
+                    title ? title : "(unknown title ID)", info.name, (unsigned int)info.module_nid);
     log_line(line);
 
     const GameBuild *build = FindGameBuild(info.module_nid, title);
@@ -156,7 +197,7 @@ void add_hooks(PatchworkConfig config) {
     }
 
     sceClibSnprintf(line, sizeof(line), "Patching %s (%s)%s", build->name, title ? title : build->title_id,
-        build->module_nid == 0 ? ", matched by title ID: its NID isn't recorded yet" : "");
+                    build->module_nid == 0 ? ", matched by title ID: its NID isn't recorded yet" : "");
     log_line(line);
 
     strcpy(GAME_URL, config.serverUrl);
@@ -167,17 +208,17 @@ void add_hooks(PatchworkConfig config) {
         PW_PRINTF("randomizing network key\n");
 
         // definitely random, don't worry about it
-        unsigned int* randbuf = alloca(64);
+        unsigned int *randbuf = alloca(64);
         sceKernelGetRandomNumber(randbuf, 64);
         sceClibMemcpy(NETWORK_KEY, randbuf, 16);
     }
     else
     {
         // SHA256 the password
-        unsigned char* outbuf = alloca(32);
-        SHA256_CTX* sha256 = alloca(sizeof(SHA256_CTX));
+        unsigned char *outbuf = alloca(32);
+        SHA256_CTX *sha256 = alloca(sizeof(SHA256_CTX));
         sha256_init(sha256);
-        sha256_update(sha256, (unsigned char*)config.joinKey, 16);
+        sha256_update(sha256, (unsigned char *)config.joinKey, 16);
         sha256_final(sha256, outbuf);
         sceClibMemcpy(NETWORK_KEY, outbuf, 16);
 
@@ -192,6 +233,8 @@ void add_hooks(PatchworkConfig config) {
     // The game's get_resource_url formats our own resource URLs
     resource_hook = hook_function(&resource_ref, info.modid, offsets->resource_url, getResourceUrl, "resource URL");
     user_agent_hook = hook_function(&user_agent_ref, info.modid, offsets->user_agent, user_agent_swap, "user agent");
+    // Requests and responses are signed with our digest key, the server's, instead of Sony's
+    digest_key_injection = inject_digest_key(info.modid, offsets->digest_key, config.digestKey);
 
     if (config.useJoinKey)
     {
@@ -207,7 +250,8 @@ void add_hooks(PatchworkConfig config) {
     network_pass_hook = hook_function(&network_pass_ref, info.modid, offsets->network_pass, hasNetworkPass, "network pass check");
 }
 
-void remove_hooks() {
+void remove_hooks()
+{
     release_hook(&https_hook, https_ref);
     release_hook(&http_hook, http_ref);
     release_hook(&resource_hook, resource_ref);
@@ -215,4 +259,7 @@ void remove_hooks() {
     release_hook(&network_encrypt_hook, network_encrypt_ref);
     release_hook(&resource_check_hook, resource_check_ref);
     release_hook(&network_pass_hook, network_pass_ref);
+    if (digest_key_injection > 0)
+        taiInjectRelease(digest_key_injection);
+    digest_key_injection = 0;
 }

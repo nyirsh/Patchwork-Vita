@@ -14,17 +14,18 @@ static const char *const LBP_VITA_TITLES[] = {
 };
 
 // The builds Patchwork knows the functions of. To add one, dump its decrypted eboot.bin (the
-// update's, from ux0:patch, when there is one), find the same functions as in a known build, and
-// fill in its module NID, which the plugin logs at every start.
+// update's, from ux0:patch, when there is one), find the same functions and the digest key, next to "X-Digest-A") as in a known build, and fill in its module NID,
+// which the plugin logs at every start.
 // Version 01.22's functions, the same in both of its builds
-#define LBPV_0122_OFFSETS {          \
-    .https_url = 0x163a7e,           \
-    .http_url = 0x163994,            \
-    .resource_url = 0x163914,        \
-    .user_agent = 0x0127dc,          \
-    .network_encrypt = 0x00ce44,     \
-    .resource_check = 0x1b2086,      \
-    .network_pass = 0x2465b2,        \
+#define LBPV_0122_OFFSETS {      \
+    .https_url = 0x163a7e,       \
+    .http_url = 0x163994,        \
+    .resource_url = 0x163914,    \
+    .user_agent = 0x0127dc,      \
+    .network_encrypt = 0x00ce44, \
+    .resource_check = 0x1b2086,  \
+    .network_pass = 0x2465b2,    \
+    .digest_key = 0x7c5ee0,      \
 }
 
 static const GameBuild GAME_BUILDS[] = {

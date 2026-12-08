@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-// Where each hooked function is in one build of LittleBigPlanet PS Vita's eboot.bin, as offsets
-// into its first segment (Thumb code). 0 means the function hasn't been found in that build yet,
-// and it isn't hooked.
+// Where each hooked function, and the digest key, is in one build of LittleBigPlanet PS Vita's
+// eboot.bin, as offsets into its first segment (Thumb code and constants). 0 means it hasn't been
+// found in that build yet, and it isn't patched.
 typedef struct
 {
     uint32_t https_url;       // returns the HTTPS server URL
@@ -15,7 +15,13 @@ typedef struct
     uint32_t network_encrypt; // XXTEA-encrypts P2P packets with the network key
     uint32_t resource_check;  // accepts or refuses a resource received over P2P
     uint32_t network_pass;    // whether the player has the online pass
+    uint32_t digest_key;      // the digest key, a string hashed last into every request's and
+                              // response's digest: DIGEST_KEY_LENGTH characters and a 0
 } HookOffsets;
+
+// The longest digest key that fits where the game's is.
+// The game measures it with strlen, so a shorter one works.
+#define DIGEST_KEY_LENGTH 18
 
 typedef struct
 {
