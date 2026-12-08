@@ -6,8 +6,7 @@ cd "$(dirname "$0")"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-# -D_FORTIFY_SOURCE=0: macOS's fortified string functions are macros that clash with src/clib.h
-CFLAGS="-std=c99 -D_FORTIFY_SOURCE=0 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE -g -fsanitize=address,undefined -I stubs -I ../src"
+CFLAGS="-std=c99 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE -g -fsanitize=address,undefined -I stubs -I ../src"
 TOML="../src/badtoml/toml.c ../src/badtoml/keymap.c ../src/badtoml/tokenizer.c"
 
 failed=0

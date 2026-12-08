@@ -2,7 +2,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
 
-#include "clib.h"
+#include "log.h"
 #include "hooks.h"
 #include "config.h"
 #include "version.h"

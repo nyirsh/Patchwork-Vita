@@ -5,7 +5,7 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/sysmem.h>
 
-#include "clib.h"
+#include "log.h"
 #include "badtoml/toml.h"
 #include "badtoml/keymap.h"
 #include "badtoml/tokenizer.h"

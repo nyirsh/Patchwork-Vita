@@ -10,7 +10,7 @@
 #include <psp2/kernel/rng.h>
 #include <psp2/appmgr.h>
 
-#include "clib.h"
+#include "log.h"
 #include "sha256.h"
 #include "builds.h"
 
