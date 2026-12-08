@@ -14,7 +14,7 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 #Setting C standard to prevent newer versions of VitaSDK from failing to build...
 set(CMAKE_C_STANDARD 99)#FeTetra likes C 99
 
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -O3 -fno-inline -I libraries/tomlc17/src")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -O3 -fno-inline")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-rtti -fno-exceptions")
 
 add_executable(Patchwork_vita
@@ -32,8 +32,6 @@ add_executable(Patchwork_vita
 target_link_libraries(Patchwork_vita
   taihen_stub
   SceLibKernel_stub
-  SceDebugForDriver_stub
-  SceKernelUtilsForDriver_stub
   SceIofilemgr_stub
   SceAppMgr_stub
 )
