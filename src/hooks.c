@@ -58,12 +58,15 @@ static uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8
     return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, networkKey, a6);
 }
 
-// The release tag the plugin is built from, or its branch: see cmake/version.cmake
-static const char *const PATCHWORK_USER_AGENT = "PatchworkLBPV " PATCHWORK_RELEASE;
+// PatchworkLBPV, the release tag the plugin is built from or its branch (see cmake/version.cmake),
+// then NK ("no key") when join keys are off, as the PS3's Patchwork does: servers can tell whether
+// a player's lobby is protected. add_hooks picks one, from the config.
+#define USER_AGENT "PatchworkLBPV " PATCHWORK_RELEASE
+static const char *user_agent = USER_AGENT;
 
 static void user_agent_swap(int *idkDude, char *userAgent)
 {
-    return TAI_CONTINUE(void, hooks[HOOK_USER_AGENT].ref, idkDude, PATCHWORK_USER_AGENT);
+    return TAI_CONTINUE(void, hooks[HOOK_USER_AGENT].ref, idkDude, user_agent);
 }
 
 static uint32_t resource_check(int *csr, uint32_t size)
@@ -254,6 +257,10 @@ bool add_hooks(PatchworkConfig config)
         return false;
     }
     sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
+
+    user_agent = config.useJoinKey ? USER_AGENT : USER_AGENT " NK";
+    sceClibSnprintf(line, sizeof(line), "User agent: %s", user_agent);
+    log_line(line);
 
     // Requests and responses are signed with our digest key, the server's, instead of Sony's
     digest_key_injection = inject_digest_key(info.modid, build->offsets.digest_key, config.digestKey);
