@@ -84,6 +84,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     SceOff size = sceIoLseek(cfgFile, 0, SEEK_END);
     if (size <= 0 || size > MAX_CONFIG_SIZE)
     {
+        PW_PRINTF("config: %s is empty or over %d bytes\n", configFile, MAX_CONFIG_SIZE);
         sceIoClose(cfgFile);
         ApplyDefaults(out);
         return 2;
@@ -135,6 +136,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
 
     out->memblock = block;
     ApplyDefaults(out);
+    PW_PRINTF("config: loaded %s (%d bytes), server %s\n", configFile, (int)size, out->serverUrl);
     return 0;
 }
 
