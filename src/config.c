@@ -27,15 +27,6 @@ static void CheckValues(PatchworkConfig *out)
     {
         out->serverUrl[strlen(out->serverUrl) - 1] = '\0';
     }
-
-    if (!out->joinKey)
-    {
-        PW_PRINTF("missing joinKey, randomizing\n");
-    }
-    if (!out->digestKey)
-    {
-        PW_PRINTF("missing digestKey, not patching\n");
-    }
 }
 
 // The parser copies string values into a fixed MAX_VALUE_SIZE buffer without checking their length
