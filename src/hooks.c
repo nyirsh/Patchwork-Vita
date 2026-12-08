@@ -13,6 +13,7 @@
 #include "log.h"
 #include "sha256.h"
 #include "builds.h"
+#include "version.h"
 
 // The game's functions Patchwork hooks, each one's slot in hooks, and in HOOK_FUNCTIONS below
 enum
@@ -57,7 +58,8 @@ static uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8
     return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, networkKey, a6);
 }
 
-static const char *const PATCHWORK_USER_AGENT = "PatchworkLBPV 1.0";
+// The release tag the plugin is built from, or its branch: see cmake/version.cmake
+static const char *const PATCHWORK_USER_AGENT = "PatchworkLBPV " PATCHWORK_RELEASE;
 
 static void user_agent_swap(int *idkDude, char *userAgent)
 {
