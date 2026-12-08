@@ -1,27 +1,14 @@
 // This file provides implementations for some common libc functions we need, since we dont want to link against libc proper
 
+#include <string.h>
 #include <psp2/kernel/clib.h>
 #include "clib.h"
 
-char *strcpy(char *dest, const char *src)
+// The system's own: GCC compiles a hand-written strlen loop into a call to strlen, here itself,
+// once per character
+size_t strlen(const char *s)
 {
-    char *ret = dest;
-
-    while (*src)
-    {
-        *dest++ = *src++;
-    }
-    *dest = '\0';
-
-    return ret;
-}
-
-int strlen(const char *s)
-{
-    int len = 0;
-    while (*s++)
-        len++;
-    return len;
+    return sceClibStrnlen(s, (SceSize)-1);
 }
 
 int isspace(int c)

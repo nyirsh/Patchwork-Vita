@@ -6,9 +6,4 @@
 // listen can pick it out
 #define PW_PRINTF(format, ...) sceClibPrintf("patchwork: " format, ##__VA_ARGS__)
 
-char *strcpy(char *dest, const char *src);
-
 int isspace(int c);
-
-void* realloc(void* ptr, size_t size);
-void free(void* ptr);
