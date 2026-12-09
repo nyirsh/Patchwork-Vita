@@ -17,7 +17,7 @@ set(CMAKE_C_STANDARD 99)#FeTetra likes C 99
 # Optimised for size, and with what nothing uses left out: the plugin sits in the game's memory, and
 # nothing in it runs often enough for speed to matter. module_stop is kept explicitly, as only the
 # exports name it, which the linker doesn't see; patchwork_data_anchor is explained in main.c.
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -Os -fno-inline -ffunction-sections -fdata-sections")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -Os -ffunction-sections -fdata-sections")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections -Wl,-u,module_start -Wl,-u,module_stop -Wl,-u,patchwork_data_anchor")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-rtti -fno-exceptions")
 
@@ -27,9 +27,7 @@ add_executable(Patchwork_vita
   src/sha256.c
   src/hooks.c
   src/builds.c
-  src/badtoml/toml.c
-  src/badtoml/keymap.c
-  src/badtoml/tokenizer.c
+  src/toml.c
   src/config.c
 )
 
@@ -42,13 +40,11 @@ add_custom_target(patchwork_version
 add_dependencies(Patchwork_vita patchwork_version)
 target_include_directories(Patchwork_vita PRIVATE ${CMAKE_BINARY_DIR})
 
-# CI turns this on, so a new warning fails the build instead of scrolling past. Only Patchwork's own
-# sources: badtoml's have warnings of their own, and its helper.h brings -Wchar-subscripts into
-# config.c.
-option(PATCHWORK_WERROR "Treat warnings in Patchwork's own sources as errors" OFF)
+# CI turns this on, so a new warning fails the build instead of scrolling past.
+option(PATCHWORK_WERROR "Treat warnings as errors" OFF)
 if(PATCHWORK_WERROR)
-  set_source_files_properties(src/main.c src/clib.c src/sha256.c src/hooks.c src/builds.c src/config.c
-    PROPERTIES COMPILE_OPTIONS "-Werror;-Wno-error=char-subscripts")
+  set_source_files_properties(src/main.c src/clib.c src/sha256.c src/hooks.c src/builds.c src/toml.c src/config.c
+    PROPERTIES COMPILE_OPTIONS "-Werror")
 endif()
 
 target_link_libraries(Patchwork_vita

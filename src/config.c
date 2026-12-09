@@ -6,9 +6,7 @@
 #include <psp2/kernel/sysmem.h>
 
 #include "log.h"
-#include "badtoml/toml.h"
-#include "badtoml/keymap.h"
-#include "badtoml/tokenizer.h"
+#include "toml.h"
 
 // Anything bigger isn't a Patchwork config, and isn't worth taking the game's memory for
 #define MAX_CONFIG_SIZE (64 * 1024)
@@ -29,37 +27,6 @@ static void CheckValues(PatchworkConfig *out)
     }
 }
 
-// The parser copies string values into a fixed MAX_VALUE_SIZE buffer without checking their length
-static int HasOversizedString(const char *buf)
-{
-    for (const char *p = buf; *p; p++)
-    {
-        if (*p != '"' && *p != '\'')
-            continue;
-        const char *start = ++p;
-        while (*p && *p != start[-1] && *p != '\n')
-            p++;
-        if (p - start >= MAX_VALUE_SIZE)
-            return 1;
-        if (!*p)
-            break;
-    }
-    return 0;
-}
-
-// Counts the file's lines through a small buffer, so the block can be sized before reading it
-static SceSize CountLines(SceUID fd)
-{
-    char chunk[128];
-    SceSize lines = 1;
-    int got;
-    while ((got = sceIoRead(fd, chunk, sizeof(chunk))) > 0)
-        for (int i = 0; i < got; i++)
-            if (chunk[i] == '\n')
-                lines++;
-    return lines;
-}
-
 int LoadConfig(const char* configFile, PatchworkConfig* out)
 {
     out->memblock = -1;
@@ -78,13 +45,11 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
         return 2;
     }
     sceIoLseek(cfgFile, 0, SCE_SEEK_SET);
-    SceSize maxEntries = CountLines(cfgFile) + 1; // At most one entry per line, plus the end of the file
 
-    // One block holds the file's text, then the parser's entries, which hold the config's strings:
-    // it lives until FreeConfig. The extra `size` bytes at the end keep a too-long key or section
-    // name, which the parser copies without checking, inside the block.
-    SceSize textSize = ((SceSize)size + 1 + 7) & ~7;
-    SceSize blockSize = (textSize + maxEntries * sizeof(TOMLEntry) + (SceSize)size + 0xFFF) & ~0xFFF;
+    // One block holds the file's text. The parser works on it in place and leaves string values inside
+    // it (NUL-terminated, decoded over themselves), so the block must live until FreeConfig. The +1
+    // is the NUL that terminates the buffer; the rest of the page is already zeroed below.
+    SceSize blockSize = ((SceSize)size + 1 + 0xFFF) & ~0xFFF;
     char *text = NULL;
     SceUID block = sceKernelAllocMemBlock("patchwork_config", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, blockSize, NULL);
     if (block < 0 || sceKernelGetMemBlockBase(block, (void **)&text) < 0)
@@ -96,29 +61,32 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     }
     sceClibMemset(text, 0, blockSize);
 
-    sceIoLseek(cfgFile, 0, SCE_SEEK_SET);
     int read = sceIoRead(cfgFile, text, (SceSize)size);
     sceIoClose(cfgFile);
-    if (read != (int)size || HasOversizedString(text))
+    if (read != (int)size)
     {
-        PW_PRINTF("config unreadable, or a value is %d characters or longer\n", MAX_VALUE_SIZE);
+        PW_PRINTF("config: couldn't read %s\n", configFile);
         sceKernelFreeMemBlock(block);
         return 4;
     }
 
-    TOMLEntry *entries = (TOMLEntry *)(text + textSize);
-
-    Lexer l = MakeLexer(text);
-    TOMLReadBuffer(&l, entries, maxEntries);
-
-    TOMLKeyMap key_map[] = {
-        {MAIN_CONFIG_SECTION, "server_url", TOML_TYPE_STRING, &out->serverUrl},
-        {MAIN_CONFIG_SECTION, "join_key", TOML_TYPE_STRING, &out->joinKey},
-        {MAIN_CONFIG_SECTION, "digest_key", TOML_TYPE_STRING, &out->digestKey},
-        {MAIN_CONFIG_SECTION, "enable_join_key", TOML_TYPE_BOOL, &out->useJoinKey},
+    // Unknown keys are ignored; absent keys keep the caller's zeroed defaults
+    TOMLKey keys[] = {
+        {MAIN_CONFIG_SECTION, "server_url", TOML_STRING, &out->serverUrl},
+        {MAIN_CONFIG_SECTION, "join_key", TOML_STRING, &out->joinKey},
+        {MAIN_CONFIG_SECTION, "digest_key", TOML_STRING, &out->digestKey},
+        {MAIN_CONFIG_SECTION, "enable_join_key", TOML_BOOL, &out->useJoinKey},
     };
-
-    TOMLApplyEntriesToKeyMap(entries, maxEntries, key_map, sizeof(key_map) / sizeof(key_map[0]));
+    TOMLError err;
+    TOMLResult result = TOMLParse(text, keys, sizeof(keys) / sizeof(keys[0]), &err);
+    if (result != TOML_OK)
+    {
+        PW_PRINTF("config: parse error on line %d: %s\n", err.line, err.message);
+        // Values may point into the block we're about to free: don't leave them dangling
+        out->serverUrl = out->joinKey = out->digestKey = NULL;
+        sceKernelFreeMemBlock(block);
+        return 4;
+    }
 
     out->memblock = block;
     CheckValues(out);

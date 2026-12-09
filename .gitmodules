@@ -1,4 +1,0 @@
-[submodule "src/badtoml"]
-	path = src/badtoml
-	url = https://github.com/fetetra/badtoml
-	branch = ps3-sdk-compat

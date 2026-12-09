@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-CFLAGS="-std=c99 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE -g -fsanitize=address,undefined -I stubs -I ../src"
-TOML="../src/badtoml/toml.c ../src/badtoml/keymap.c ../src/badtoml/tokenizer.c"
+CFLAGS="-std=c99 -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE -DTOML_ERROR_MESSAGES=1 -g -fsanitize=address,undefined -I stubs -I ../src"
+TOML="../src/toml.c"
 
 failed=0
 cc $CFLAGS -Wall -o "$out/config" test_config.c ../src/config.c stubs/stubs.c $TOML 2>"$out/config.log" || { cat "$out/config.log"; exit 1; }

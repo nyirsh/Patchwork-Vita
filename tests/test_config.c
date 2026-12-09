@@ -6,7 +6,6 @@
 #include "test.h"
 #include "stubs/stubs.h"
 #include "../src/config.h"
-#include "../src/badtoml/toml.h"
 
 static char dir[] = "/tmp/patchwork-test-XXXXXX";
 static char path[512];
@@ -115,38 +114,32 @@ static void test_empty_or_huge_file(void)
     free(huge);
 }
 
-// The parser copies values into MAX_VALUE_SIZE bytes without checking: longer ones are refused
+// The parser keeps string values in the buffer with no length cap; only bad syntax is refused
 static void test_value_lengths(void)
 {
-    char text[256];
-    char value[MAX_VALUE_SIZE + 1];
+    char text[512];
+    char value[200];
     PatchworkConfig config;
 
-    memset(value, 'a', MAX_VALUE_SIZE - 1);
-    value[MAX_VALUE_SIZE - 1] = '\0';
+    memset(value, 'a', sizeof(value) - 1);
+    value[sizeof(value) - 1] = '\0';
     snprintf(text, sizeof(text), "[patchwork]\nserver_url = \"http://lbp.example.com\"\njoin_key = \"%s\"\n", value);
     CHECK(load(text, &config) == 0);
     CHECK_STR(config.joinKey, value);
     free_config(&config);
 
-    memset(value, 'a', MAX_VALUE_SIZE);
-    value[MAX_VALUE_SIZE] = '\0';
-    snprintf(text, sizeof(text), "[patchwork]\nserver_url = \"http://lbp.example.com\"\njoin_key = \"%s\"\n", value);
-    CHECK(load(text, &config) == 4);
-    CHECK(config.joinKey == NULL && config.serverUrl == NULL);
-    CHECK(stub_blocks_allocated == 0);
-    free_config(&config);
-
-    // Unterminated, to the end of the file
+    // An unterminated string, to the end of the file, is a parse error
     snprintf(text, sizeof(text), "[patchwork]\nserver_url = \"%s", value);
     CHECK(load(text, &config) == 4);
+    CHECK(config.serverUrl == NULL);
+    CHECK(stub_blocks_allocated == 0);
     free_config(&config);
 }
 
-// The parser's entries are sized by the file's lines: a long file takes a bigger block
+// The whole file is held in one block: a long file takes a bigger, still page-aligned block
 static void test_many_lines(void)
 {
-    size_t lines = 2000;
+    size_t lines = 4000; // 2 bytes each: over 4 KB of text, so the block is more than one page
     char *text = malloc(lines * 2 + 128);
     strcpy(text, "[patchwork]\n");
     for (size_t i = 0; i < lines; i++)
