@@ -15,6 +15,9 @@ typedef struct
     uint32_t network_encrypt; // XXTEA-encrypts P2P packets with the network key
     uint32_t resource_check;  // accepts or refuses a resource received over P2P
     uint32_t network_pass;    // whether the player has the online pass
+    uint32_t is_online;       // IsOnline__ (returns the online-state byte at 0x81a927ec): a reliable,
+                              // menu-polled call site, hooked to set the network-pass flag the online
+                              // menus read directly so Join/Invite/Dive In/Online Play enable
     uint32_t digest_key;      // the digest key, a string hashed last into every request's and
                               // response's digest: DIGEST_KEY_LENGTH characters and a 0
 } HookOffsets;

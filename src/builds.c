@@ -24,7 +24,8 @@ static const char *const LBP_VITA_TITLES[] = {
     .user_agent = 0x0127dc,      \
     .network_encrypt = 0x00ce44, \
     .resource_check = 0x1b2086,  \
-    .network_pass = 0x2465b2,    \
+    .network_pass = 0x24660c,    \
+    .is_online = 0x4278a4,       \
     .digest_key = 0x7c5ee0,      \
 }
 

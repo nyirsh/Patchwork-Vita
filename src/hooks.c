@@ -25,6 +25,7 @@ enum
     HOOK_NETWORK_ENCRYPT,
     HOOK_RESOURCE_CHECK,
     HOOK_NETWORK_PASS,
+    HOOK_IS_ONLINE,
     HOOK_COUNT
 };
 
@@ -92,6 +93,17 @@ static char *getServerUrl(int arg1)
 static bool hasNetworkPass(void)
 {
     return true;
+}
+
+// hasNetworkPass bypasses the game pass check, but LBP enables Join, Invite, Dive In and Online
+// Play only when the flag byte at 0x81a74d08 is set (normally only on a console that owns the pass),
+// which the menus read directly.
+// Hooked on IsOnline__ (the native returning the byte at 0x81a927ec), which is polled while the menus
+// are open, so the flag stays set; its return value passes through unchanged.
+static bool enableOnlineMenus(void)
+{
+    *(volatile uint8_t *)0x81a74d08 = 1;
+    return TAI_CONTINUE(bool, hooks[HOOK_IS_ONLINE].ref);
 }
 
 // This returns the URL the game uses to fetch a specific resource
@@ -187,6 +199,9 @@ static const struct
     [HOOK_NETWORK_ENCRYPT] = {offsetof(HookOffsets, network_encrypt), network_encrypt, "network encryption"},
     [HOOK_RESOURCE_CHECK] = {offsetof(HookOffsets, resource_check), resource_check, "resource check"},
     [HOOK_NETWORK_PASS] = {offsetof(HookOffsets, network_pass), hasNetworkPass, "network pass check"},
+    // Sets the network-pass flag byte the online menus read directly, enabling Join, Invite, Dive In
+    // and Online Play on a console that doesn't own the pass. Hooked on IsOnline__
+    [HOOK_IS_ONLINE] = {offsetof(HookOffsets, is_online), enableOnlineMenus, "online menu enable"},
 };
 
 // The key network_encrypt uses instead of the game's: the join key's SHA-256, or random bytes when

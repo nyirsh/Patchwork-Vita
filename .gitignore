@@ -3,8 +3,10 @@
 *.velf
 *.skprx
 build/
+build-clean/
 # tools/vita.py: your Vita address, and what it copies off the Vita (Sony code, logs)
 .env
 fetched/
 dumps/
 __pycache__/
+experiments/
