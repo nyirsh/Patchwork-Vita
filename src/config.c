@@ -25,6 +25,15 @@ static void CheckValues(PatchworkConfig *out)
     {
         out->serverUrl[strlen(out->serverUrl) - 1] = '\0';
     }
+
+    // resource_url is optional and defaults to the main server; an empty one counts as unset
+    if (out->resourceUrl)
+    {
+        if (!out->resourceUrl[0])
+            out->resourceUrl = NULL;
+        else if (out->resourceUrl[strlen(out->resourceUrl) - 1] == '/')
+            out->resourceUrl[strlen(out->resourceUrl) - 1] = '\0';
+    }
 }
 
 int LoadConfig(const char* configFile, PatchworkConfig* out)
@@ -73,6 +82,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     // Unknown keys are ignored; absent keys keep the caller's zeroed defaults
     TOMLKey keys[] = {
         {MAIN_CONFIG_SECTION, "server_url", TOML_STRING, &out->serverUrl},
+        {MAIN_CONFIG_SECTION, "resource_url", TOML_STRING, &out->resourceUrl},
         {MAIN_CONFIG_SECTION, "join_key", TOML_STRING, &out->joinKey},
         {MAIN_CONFIG_SECTION, "digest_key", TOML_STRING, &out->digestKey},
         {MAIN_CONFIG_SECTION, "enable_join_key", TOML_BOOL, &out->useJoinKey},
@@ -83,7 +93,7 @@ int LoadConfig(const char* configFile, PatchworkConfig* out)
     {
         PW_PRINTF("config: parse error on line %d: %s\n", err.line, err.message);
         // Values may point into the block we're about to free: don't leave them dangling
-        out->serverUrl = out->joinKey = out->digestKey = NULL;
+        out->serverUrl = out->resourceUrl = out->joinKey = out->digestKey = NULL;
         sceKernelFreeMemBlock(block);
         return 4;
     }

@@ -49,6 +49,8 @@ static uint8_t NETWORK_KEY[16];
 // limit, so a URL no longer than its own is never written past them.
 #define MAX_SERVER_URL_LENGTH 59
 static char GAME_URL[MAX_SERVER_URL_LENGTH + 1];
+// Where resources (/r/<hash>) are fetched from: server_url unless resource_url overrides it
+static char RESOURCE_URL[MAX_SERVER_URL_LENGTH + 1];
 
 static uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8_t *networkKey, int a6)
 {
@@ -109,15 +111,13 @@ static bool enableOnlineMenus(void)
 // This returns the URL the game uses to fetch a specific resource
 static char *getResourceUrl(char *out, char *hash)
 {
-    // http://%s/r/%s
+    // The game formats its own resource URLs as http://<its host>/r/<hash>
 
-    // TODO: allow resource URL to be set to a different server
-
-    // <server URL>/r/<hash>: never longer than the game's own http://<its host>/r/<hash>, which out
-    // is sized for, since GAME_URL is at most MAX_SERVER_URL_LENGTH characters
-    int url_length = strlen(GAME_URL);
+    // <resource URL>/r/<hash>: never longer than the game's own, which out is sized for, since
+    // RESOURCE_URL is at most MAX_SERVER_URL_LENGTH characters
+    int url_length = strlen(RESOURCE_URL);
     int hash_length = strlen(hash);
-    sceClibMemcpy(out, GAME_URL, url_length);
+    sceClibMemcpy(out, RESOURCE_URL, url_length);
     sceClibMemcpy(out + url_length, "/r/", 3);
     sceClibMemcpy(out + url_length + 3, hash, hash_length);
     out[url_length + 3 + hash_length] = '\0';
@@ -272,6 +272,22 @@ bool add_hooks(PatchworkConfig config)
         return false;
     }
     sceClibMemcpy(GAME_URL, config.serverUrl, url_length + 1);
+
+    // Resources default to the main server; resource_url points them at another host when set
+    if (config.resourceUrl && (int)strlen(config.resourceUrl) <= MAX_SERVER_URL_LENGTH)
+    {
+        sceClibMemcpy(RESOURCE_URL, config.resourceUrl, strlen(config.resourceUrl) + 1);
+    }
+    else
+    {
+        if (config.resourceUrl)
+        {
+            sceClibSnprintf(line, sizeof(line), "resource_url is over the %d characters the game has room for: using server_url for resources",
+                            MAX_SERVER_URL_LENGTH);
+            log_line(line);
+        }
+        sceClibMemcpy(RESOURCE_URL, config.serverUrl, url_length + 1);
+    }
 
     user_agent = config.useJoinKey ? USER_AGENT : USER_AGENT " NK";
     sceClibSnprintf(line, sizeof(line), "User agent: %s", user_agent);

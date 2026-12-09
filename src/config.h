@@ -9,6 +9,8 @@
 typedef struct
 {
     char* serverUrl;
+    // Where resources (/r/<hash>) are fetched from; NULL means use serverUrl
+    char* resourceUrl;
     char* joinKey;
     char* digestKey;
     // An int, not a bool: the parser writes booleans as ints

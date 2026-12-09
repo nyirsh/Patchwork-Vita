@@ -42,6 +42,7 @@ static void test_full_config(void)
     int status = load("# Patchwork\n"
                       "[patchwork]\n"
                       "server_url = \"https://lbp.example.com/api/LBP_XML/\"\n"
+                      "resource_url = \"https://cdn.example.com/\"\n"
                       "join_key = \"secret\"\n"
                       "digest_key = 'CustomServerDigest'\n"
                       "enable_join_key = true\n"
@@ -54,6 +55,8 @@ static void test_full_config(void)
     CHECK_STR(config.serverUrl, "https://lbp.example.com/api/LBP_XML");
     CHECK_STR(config.joinKey, "secret");
     CHECK_STR(config.digestKey, "CustomServerDigest");
+    // resource_url is optional, and its trailing / is removed too
+    CHECK_STR(config.resourceUrl, "https://cdn.example.com");
     CHECK(config.useJoinKey);
     CHECK(config.memblock >= 0 && stub_blocks_allocated == 1);
     CHECK(stub_last_block_size == 4096);
@@ -66,7 +69,12 @@ static void test_server_url_only(void)
     PatchworkConfig config;
     CHECK(load("[patchwork]\nserver_url = \"http://lbp.example.com\"", &config) == 0);
     CHECK_STR(config.serverUrl, "http://lbp.example.com");
-    CHECK(config.joinKey == NULL && config.digestKey == NULL && !config.useJoinKey);
+    CHECK(config.joinKey == NULL && config.digestKey == NULL && config.resourceUrl == NULL && !config.useJoinKey);
+    free_config(&config);
+
+    // An empty resource_url counts as unset, so resources fall back to the main server
+    CHECK(load("[patchwork]\nserver_url = \"http://lbp.example.com\"\nresource_url = \"\"\n", &config) == 0);
+    CHECK(config.resourceUrl == NULL);
     free_config(&config);
 }
 
