@@ -27,6 +27,9 @@ static const char *const LBP_VITA_TITLES[] = {
     .network_pass = 0x24660c,    \
     .is_online = 0x4278a4,       \
     .digest_key = 0x7c5ee0,      \
+    .queue_message = 0x065172,   \
+    .translate = 0x426d84,       \
+    .ptr_message_queue = 0x87bb6c, \
 }
 
 static const GameBuild GAME_BUILDS[] = {

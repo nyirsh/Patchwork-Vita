@@ -20,6 +20,10 @@ typedef struct
                               // menus read directly so Join/Invite/Dive In/Online Play enable
     uint32_t digest_key;      // the digest key, a string hashed last into every request's and
                               // response's digest: DIGEST_KEY_LENGTH characters and a 0
+    // Not hooked, just used to show a message (src/message.c)
+    uint32_t queue_message;     // queues a message for the player
+    uint32_t translate;         // returns the translation of an in-game string, given its key
+    uint32_t ptr_message_queue; // the game's variable that points to its message queue
 } HookOffsets;
 
 // The longest digest key that fits where the game's is.

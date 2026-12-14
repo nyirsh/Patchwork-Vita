@@ -43,7 +43,8 @@ static void test_offsets(void)
 
         const HookOffsets *o = &build->offsets;
         const uint32_t offsets[] = {o->https_url, o->http_url, o->resource_url, o->user_agent,
-                                    o->network_encrypt, o->resource_check, o->network_pass, o->digest_key};
+                                    o->network_encrypt, o->resource_check, o->network_pass, o->is_online,
+                                    o->digest_key, o->queue_message, o->translate, o->ptr_message_queue};
         for (size_t j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++)
         {
             CHECK(offsets[j] != 0);

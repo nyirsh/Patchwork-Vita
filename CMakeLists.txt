@@ -29,6 +29,7 @@ add_executable(Patchwork_vita
   src/builds.c
   src/toml.c
   src/config.c
+  src/message.c
 )
 
 # version.h: the git commit the plugin is built from, logged at start
@@ -43,7 +44,7 @@ target_include_directories(Patchwork_vita PRIVATE ${CMAKE_BINARY_DIR})
 # CI turns this on, so a new warning fails the build instead of scrolling past.
 option(PATCHWORK_WERROR "Treat warnings as errors" OFF)
 if(PATCHWORK_WERROR)
-  set_source_files_properties(src/main.c src/clib.c src/sha256.c src/hooks.c src/builds.c src/toml.c src/config.c
+  set_source_files_properties(src/main.c src/clib.c src/sha256.c src/hooks.c src/builds.c src/toml.c src/config.c src/message.c
     PROPERTIES COMPILE_OPTIONS "-Werror")
 endif()
 

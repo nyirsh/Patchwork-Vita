@@ -13,6 +13,7 @@
 #include "log.h"
 #include "sha256.h"
 #include "builds.h"
+#include "message.h"
 #include "version.h"
 
 // The game's functions Patchwork hooks, each one's slot in hooks, and in HOOK_FUNCTIONS below
@@ -101,10 +102,12 @@ static bool hasNetworkPass(void)
 // Play only when the flag byte at 0x81a74d08 is set (normally only on a console that owns the pass),
 // which the menus read directly.
 // Hooked on IsOnline__ (the native returning the byte at 0x81a927ec), which is polled while the menus
-// are open, so the flag stays set; its return value passes through unchanged.
+// are open, so the flag stays set; its return value passes through unchanged. It's also polled every
+// frame in the pod, on the game's main thread, which is when and where a message can be shown.
 static bool enableOnlineMenus(void)
 {
     *(volatile uint8_t *)0x81a74d08 = 1;
+    poll_message();
     return TAI_CONTINUE(bool, hooks[HOOK_IS_ONLINE].ref);
 }
 
@@ -226,6 +229,24 @@ static void set_network_key(const char *joinKey)
     PW_PRINTF("Loaded the join key (%d characters)\n", strlen(joinKey));
 }
 
+// The same texts as the PS3's Patchwork, which has none for a password that could not be set
+#define LOADED "Patchwork " PATCHWORK_RELEASE " Loaded for LBP Vita\n"
+
+// Tells the player whether their lobby is protected or not
+static void set_status_message(const PatchworkConfig *config, const HookOffsets *offsets)
+{
+    const char *status;
+    if (!config->useJoinKey)
+        status = LOADED "Lobby password is disabled";
+    else if (hooks[HOOK_NETWORK_ENCRYPT].uid <= 0)
+        status = LOADED "Lobby password could not be set";
+    else if (config->joinKey == NULL || config->joinKey[0] == '\0')
+        status = LOADED "Lobby password has been randomized";
+    else
+        status = LOADED "Lobby password has been set";
+    set_message(offsets, status);
+}
+
 // Returns whether anything was hooked or patched: if not, the plugin can be unloaded
 bool add_hooks(PatchworkConfig config)
 {
@@ -313,6 +334,8 @@ bool add_hooks(PatchworkConfig config)
         if (hook_function(&hooks[i], info.modid, offset, HOOK_FUNCTIONS[i].function, HOOK_FUNCTIONS[i].name) > 0)
             patched = true;
     }
+
+    set_status_message(&config, &build->offsets);
 
     return patched;
 }
