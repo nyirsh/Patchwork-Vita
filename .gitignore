@@ -9,3 +9,4 @@ fetched/
 dumps/
 __pycache__/
 experiments/
+.DS_Store

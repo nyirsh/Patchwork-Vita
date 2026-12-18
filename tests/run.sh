@@ -14,4 +14,7 @@ cc $CFLAGS -Wall -o "$out/config" test_config.c ../src/config.c stubs/stubs.c $T
 "$out/config" || failed=1
 cc $CFLAGS -Wall -o "$out/builds" test_builds.c ../src/builds.c stubs/stubs.c || exit 1
 "$out/builds" || failed=1
+# The app's files (app/src/model.c): config.txt, the saved servers, patchwork.yaml, PARAM.SFO
+cc $CFLAGS -Wall -Wextra -o "$out/app_model" ../app/tests/test_model.c ../app/src/model.c -lz || exit 1
+"$out/app_model" || failed=1
 exit $failed

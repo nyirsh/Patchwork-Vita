@@ -9,6 +9,18 @@ if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
 endif()
 
 project(Patchwork_vita)
+
+# The version of both the plugin and the app, MAJOR.MINOR, from VERSION: servers read it from the
+# plugin's user agent (Refresh checks it against the oldest one it takes), and the app compares the
+# installed plugin's with its own
+file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" PATCHWORK_VERSION_NUMBER LIMIT_COUNT 1)
+string(STRIP "${PATCHWORK_VERSION_NUMBER}" PATCHWORK_VERSION_NUMBER)
+if(NOT PATCHWORK_VERSION_NUMBER MATCHES "^([0-9]+)\\.([0-9]+)$")
+  message(FATAL_ERROR "VERSION must be MAJOR.MINOR, such as 1.0, not '${PATCHWORK_VERSION_NUMBER}'")
+endif()
+set(PATCHWORK_VERSION_MAJOR "${CMAKE_MATCH_1}")
+set(PATCHWORK_VERSION_MINOR "${CMAKE_MATCH_2}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
 include("${VITASDK}/share/vita.cmake" REQUIRED)
 
 #Setting C standard to prevent newer versions of VitaSDK from failing to build...
@@ -32,9 +44,10 @@ add_executable(Patchwork_vita
   src/message.c
 )
 
-# version.h: the git commit the plugin is built from, logged at start
+# version.h: the version in VERSION, and the git commit the plugin is built from, logged at start
 add_custom_target(patchwork_version
   COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${CMAKE_BINARY_DIR}/version.h
+          -DRELEASE=${PATCHWORK_VERSION_NUMBER}
           -P ${CMAKE_SOURCE_DIR}/cmake/version.cmake
   BYPRODUCTS ${CMAKE_BINARY_DIR}/version.h
 )
@@ -60,3 +73,9 @@ set_target_properties(Patchwork_vita
 )
 
 vita_create_self(patchwork.suprx Patchwork_vita CONFIG exports.yml UNSAFE)
+
+# The Patchwork app (app/), patchwork.vpk, which carries the plugin built above
+option(PATCHWORK_APP "Build the Patchwork app (patchwork.vpk)" ON)
+if(PATCHWORK_APP)
+  add_subdirectory(app)
+endif()

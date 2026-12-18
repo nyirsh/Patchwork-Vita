@@ -32,7 +32,7 @@ jobs:
         run: python3 tools/test_vita.py
 
   build:
-    name: Build plugin
+    name: Build plugin and app
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/hugespaceship/vitasdk:main
@@ -57,9 +57,11 @@ jobs:
           version=$(sed -n 's/^#define PATCHWORK_VERSION "\(.*\)"$/\1/p' build/version.h)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           {
-            echo "### patchwork.suprx $version"
+            echo "### patchwork.suprx and patchwork.vpk $version"
             echo
-            echo "$(stat -c %s build/patchwork.suprx) bytes"
+            echo "patchwork.suprx: $(stat -c %s build/patchwork.suprx) bytes"
+            echo
+            echo "patchwork.vpk: $(stat -c %s build/app/patchwork.vpk) bytes"
             echo
             echo '```'
             arm-vita-eabi-size build/Patchwork_vita
@@ -68,10 +70,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: patchwork-vita-${{ steps.info.outputs.version }}
-          path: build/patchwork.suprx
+          path: |
+            build/patchwork.suprx
+            build/app/patchwork.vpk
           if-no-files-found: error
 
-  # A v* tag publishes a release with the plugin, once the tests and the build have passed
+  # A v* tag publishes a release with the plugin and the app, once the tests and the build have passed
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -84,7 +88,8 @@ jobs:
         with:
           pattern: patchwork-vita-*
           merge-multiple: true
+      # The artifact keeps the files' folders under build/: the app's is app/patchwork.vpk
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" patchwork.suprx --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" patchwork.suprx app/patchwork.vpk --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

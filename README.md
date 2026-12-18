@@ -73,3 +73,11 @@ python3 tools/vita.py uninstall       # take the plugin out of config.txt and de
 `python3 tools/vita.py --help` has the details. A change to taiHEN's config.txt applies after a
 reboot, and it's backed up into `fetched/` first. `dumps/` and `fetched/` aren't committed: they
 hold Sony's code and logs. The tool's tests run without a Vita: `python3 tools/test_vita.py`.
+
+## Versions
+
+`VERSION` holds the version of both the plugin and the app, as MAJOR.MINOR (`1.0`). The plugin
+sends it in its user agent (`PatchworkLBPV 1.0`), which servers check, and the app shows it, puts it
+in its PARAM.SFO (`01.00`), and compares it with the installed plugin's: when they differ, its first
+menu item is "Update plugin" (v1.0 -> v1.1). To release, change `VERSION` and tag the commit `v` and the same
+version (`v1.1`).

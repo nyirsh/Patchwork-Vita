@@ -62,7 +62,7 @@ static uint32_t network_encrypt(int a1, int a2, uint32_t *a3, uint32_t a4, uint8
     return TAI_CONTINUE(uint32_t, hooks[HOOK_NETWORK_ENCRYPT].ref, a1, a2, a3, a4, networkKey, a6);
 }
 
-// PatchworkLBPV, the release tag the plugin is built from or its branch (see cmake/version.cmake),
+// PatchworkLBPV, the version in VERSION (see cmake/version.cmake), which the app reads from here,
 // then NK ("no key") when join keys are off, as the PS3's Patchwork does: servers can tell whether
 // a player's lobby is protected. add_hooks picks one, from the config.
 #define USER_AGENT "PatchworkLBPV " PATCHWORK_RELEASE
