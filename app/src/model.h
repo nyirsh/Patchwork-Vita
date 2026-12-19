@@ -95,6 +95,8 @@ typedef struct
     char url[PW_URL_SIZE];
     int custom_digest; // it takes only the digest key CustomServerDigest
     int moved;         // its URL was on its own machine, moved onto the host asked
+    char digest_key[PW_KEY_SIZE];
+    int digest_given; // digest_key is the one it gave in digestKeys
 } PwAutodiscover;
 
 // The addresses to ask, from what the user typed (lbp.example.com, https://lbp.example.com/lbp):

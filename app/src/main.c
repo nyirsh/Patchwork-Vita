@@ -140,7 +140,7 @@ typedef void (*Action)(void);
 static struct
 {
     int open;
-    char title[96], text[320];
+    char title[96], text[1024];
     // Set for a question: what Confirm does
     Action confirm;
     // Shown while the app waits for something, with no buttons
@@ -787,7 +787,7 @@ static void game_input(unsigned keys)
 
 // Asks for a server's address and what its /autodiscover says about it, into found (name, URL and
 // digest key; the resource URL is left as it is). 0 when it answered; otherwise it said why not
-static int autodiscover(PwServer *found, int *moved)
+static int autodiscover(PwServer *found, int *moved, int *digest_given)
 {
     static char address[PW_URL_SIZE];
     if (!address[0] || found->url[0])
@@ -825,15 +825,22 @@ static int autodiscover(PwServer *found, int *moved)
     else
         pw_url_host(answer.url, found->name, sizeof(found->name));
     pw_copy(found->url, sizeof(found->url), answer.url);
-    pw_copy(found->digest_key, sizeof(found->digest_key), answer.custom_digest ? "CustomServerDigest" : "");
+    pw_copy(found->digest_key, sizeof(found->digest_key), answer.digest_key);
     *moved = answer.moved;
+    *digest_given = answer.digest_given;
     return 0;
 }
 
 // Says what Autodiscover filled in, to check before saving
-static void autodiscover_found(const PwServer *found, int moved)
+static void autodiscover_found(const PwServer *found, int moved, int digest_given)
 {
-    static char text[640];
+    static char text[1024];
+    char digest[PW_KEY_SIZE + 48];
+    if (!found->digest_key[0])
+        snprintf(digest, sizeof(digest), "the game's own");
+    else
+        snprintf(digest, sizeof(digest), "%s (%s)", found->digest_key,
+                 digest_given ? "the server gave it" : "the server asks for it");
     snprintf(text, sizeof(text),
              "The server answered. These are filled in:\n"
              "\n"
@@ -843,7 +850,7 @@ static void autodiscover_found(const PwServer *found, int moved)
              "\n"
              "Check them, then press START to save the server.",
              found->name, found->url, moved ? " (the server gave its local address: moved onto the one you typed)" : "",
-             found->digest_key[0] ? "CustomServerDigest (the server asks for it)" : "the game's own");
+             digest);
     tell("Server found", text);
 }
 
@@ -893,13 +900,13 @@ static void servers_input(unsigned keys)
         else
         {
             PwServer found;
-            int moved = 0;
+            int moved = 0, digest_given = 0;
             memset(&found, 0, sizeof(found));
-            if (autodiscover(&found, &moved) == 0)
+            if (autodiscover(&found, &moved, &digest_given) == 0)
             {
                 open_server(-1);
                 editing = found;
-                autodiscover_found(&found, moved);
+                autodiscover_found(&found, moved, digest_given);
             }
         }
     }
@@ -969,13 +976,13 @@ static void server_input(unsigned keys)
     if (keys & KEY_SELECT)
     {
         PwServer found = editing;
-        int moved = 0;
-        if (autodiscover(&found, &moved) == 0)
+        int moved = 0, digest_given = 0;
+        if (autodiscover(&found, &moved, &digest_given) == 0)
         {
             pw_copy(editing.name, sizeof(editing.name), found.name);
             pw_copy(editing.url, sizeof(editing.url), found.url);
             pw_copy(editing.digest_key, sizeof(editing.digest_key), found.digest_key);
-            autodiscover_found(&editing, moved);
+            autodiscover_found(&editing, moved, digest_given);
         }
         return;
     }

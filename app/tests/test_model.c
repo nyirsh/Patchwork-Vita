@@ -191,6 +191,18 @@ static void test_autodiscover(void)
     CHECK(strcmp(found.url, "https://lbp.pigna.casa/lbp") == 0);
     CHECK(found.custom_digest == 0);
     CHECK(found.moved == 1);
+    CHECK(strcmp(found.digest_key, "") == 0 && !found.digest_given);
+    CHECK(pw_autodiscover_parse(refresh, "https://lbp.example.com/autodiscover", &found) == 0);
+    CHECK(strcmp(found.digest_key, "CustomServerDigest") == 0 && !found.digest_given);
+    // AutoDiscover 4: the keys themselves
+    const char *v4 = "{\"version\":4,\"serverBrand\":\"B\",\"url\":\"https://b.example/lbp\",\"usesCustomDigestKey\":false,"
+                     "\"digestKeys\":{\"sha1\":\"Our{Own}\\\"Key\",\"hmac\":\"Ps4Key\"},\"serverOwner\":\"me\"}";
+    CHECK(pw_autodiscover_parse(v4, "https://b.example/autodiscover", &found) == 0);
+    CHECK(strcmp(found.digest_key, "Our{Own}\"Key") == 0 && found.digest_given);
+    // Only a PS4 key: the flag decides
+    const char *hmac_only = "{\"url\":\"https://c.example/lbp\",\"usesCustomDigestKey\":true,\"digestKeys\":{\"hmac\":\"K\"}}";
+    CHECK(pw_autodiscover_parse(hmac_only, "https://c.example/autodiscover", &found) == 0);
+    CHECK(strcmp(found.digest_key, "CustomServerDigest") == 0 && !found.digest_given);
     CHECK(pw_autodiscover_parse("<html>503</html>", "https://x/autodiscover", &found) == -1);
     CHECK(pw_autodiscover_parse("{\"serverBrand\":\"No URL\"}", "https://x/autodiscover", &found) == -1);
 }

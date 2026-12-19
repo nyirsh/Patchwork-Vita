@@ -339,7 +339,9 @@ static void read_value(const char *at, char *out, size_t size, int *quoted)
             if (quote == '"' && c == '\\' && *at)
             {
                 char e = *at++;
-                c = e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e;
+                c = e == 'n' ? '\n' : e == 't' ? '\t'
+                                  : e == 'r'   ? '\r'
+                                               : e;
             }
             if (n + 1 < size)
                 out[n++] = c;
@@ -733,7 +735,11 @@ static int json_string(const char *json, const char *key, char *out, size_t size
         if (c == '\\' && *p)
         {
             char e = *p++;
-            c = e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' ? '\b' : e == 'f' ? '\f' : e;
+            c = e == 'n' ? '\n' : e == 't' ? '\t'
+                              : e == 'r'   ? '\r'
+                              : e == 'b'   ? '\b'
+                              : e == 'f'   ? '\f'
+                                           : e;
             if (e == 'u')
             {
                 // \uXXXX: kept when it's ASCII, else a ?
@@ -754,6 +760,44 @@ static int json_string(const char *json, const char *key, char *out, size_t size
     return 0;
 }
 
+// The part of json inside the object that "key" holds ({...}), into out; 0 when found
+static int json_object(const char *json, const char *key, char *out, size_t size)
+{
+    char quoted[64];
+    snprintf(quoted, sizeof(quoted), "\"%s\"", key);
+    const char *p = strstr(json, quoted);
+    if (!p)
+        return -1;
+    p += strlen(quoted);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':')
+        p++;
+    if (*p != '{')
+        return -1;
+    // To its closing brace, past any in its strings
+    int depth = 0, in_string = 0;
+    const char *start = p;
+    for (; *p; p++)
+    {
+        if (in_string)
+        {
+            if (*p == '\\' && p[1])
+                p++;
+            else if (*p == '"')
+                in_string = 0;
+        }
+        else if (*p == '"')
+            in_string = 1;
+        else if (*p == '{')
+            depth++;
+        else if (*p == '}' && --depth == 0)
+            break;
+    }
+    if (!*p)
+        return -1;
+    snprintf(out, size, "%.*s", (int)(p - start + 1), start);
+    return 0;
+}
+
 // The JSON boolean value of "key"; -1 when it has none
 static int json_bool(const char *json, const char *key)
 {
@@ -765,7 +809,8 @@ static int json_bool(const char *json, const char *key)
     p += strlen(quoted);
     while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':')
         p++;
-    return strncmp(p, "true", 4) == 0 ? 1 : strncmp(p, "false", 5) == 0 ? 0 : -1;
+    return strncmp(p, "true", 4) == 0 ? 1 : strncmp(p, "false", 5) == 0 ? 0
+                                                                        : -1;
 }
 
 // Where the host in url starts and ends (after any user@, before the port or path)
@@ -793,6 +838,12 @@ int pw_autodiscover_parse(const char *json, const char *asked_url, PwAutodiscove
         return -1;
     json_string(json, "serverBrand", found->brand, sizeof(found->brand));
     found->custom_digest = json_bool(json, "usesCustomDigestKey") == 1;
+    char keys[512];
+    if (json_object(json, "digestKeys", keys, sizeof(keys)) == 0 &&
+        json_string(keys, "sha1", found->digest_key, sizeof(found->digest_key)) == 0 && found->digest_key[0])
+        found->digest_given = 1;
+    else
+        pw_copy(found->digest_key, sizeof(found->digest_key), found->custom_digest ? "CustomServerDigest" : "");
 
     // A loopback address: the server's own idea of itself, not one a Vita can reach
     const char *hs, *he;
